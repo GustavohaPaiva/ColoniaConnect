@@ -1,0 +1,164 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { changePasswordSchema, defaultOperationalDay, loginSchema, type Viewer } from "@colonia/shared";
+import { LayoutPrincipal } from "@/components/layout/LayoutPrincipal";
+import { mensagemDeErro } from "@/lib/erros";
+import { navegacaoPorPapel } from "@/lib/navegacao";
+import { Chamada } from "@/pages/Chamada/Chamada";
+import { Cozinha } from "@/pages/Cozinha/Cozinha";
+import { Criancas } from "@/pages/Criancas/Criancas";
+import { Cronograma } from "@/pages/Cronograma/Cronograma";
+import { Equipe } from "@/pages/Equipe/Equipe";
+import { Financeiro } from "@/pages/Financeiro/Financeiro";
+import { Inscricoes } from "@/pages/Inscricoes/Inscricoes";
+import { Ocorrencias } from "@/pages/Ocorrencias/Ocorrencias";
+import { Acesso, AcessoCarregando } from "@/pages/Acesso/Acesso";
+import { Painel } from "@/pages/Painel/Painel";
+import { Patrocinadores } from "@/pages/Patrocinadores/Patrocinadores";
+import { Relatorios } from "@/pages/Relatorios/Relatorios";
+import { Tarefas } from "@/pages/Tarefas/Tarefas";
+import { obterSessao, requisitar } from "@/services/api";
+import type { NotaInterna } from "@/types/notificacao";
+import type { IdModulo, PropriedadesPagina } from "@/types/pagina";
+
+const paginas: Record<string, (props: PropriedadesPagina) => ReactNode> = {
+  home: Painel, children: Criancas, enrollment: Inscricoes, attendance: Chamada,
+  kitchen: Cozinha, occurrences: Ocorrencias, schedule: Cronograma, tasks: Tarefas,
+  finance: Financeiro, sponsors: Patrocinadores, people: Equipe, reports: Relatorios,
+};
+
+export function App() {
+  const [usuarioAtual, setUsuarioAtual] = useState<Viewer | null>(null);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState("");
+  const [aviso, setAviso] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [nomeUsuario, setNomeUsuario] = useState("");
+  const [senha, setSenha] = useState("");
+  const [senhaAtual, setSenhaAtual] = useState("");
+  const [novaSenha, setNovaSenha] = useState("");
+  const [modulo, setModulo] = useState<IdModulo>("home");
+  const [edicaoId, setEdicaoId] = useState("");
+  const [dia, setDia] = useState("");
+  const [menuAberto, setMenuAberto] = useState(false);
+  const [recolhida, setRecolhida] = useState(false);
+  const [exibirNotas, setExibirNotas] = useState(false);
+  const [notas, setNotas] = useState<NotaInterna[]>([]);
+  const envioAtual = useRef(false);
+
+  useEffect(() => {
+    obterSessao().then((valor) => { setUsuarioAtual(valor); if (valor?.editions[0]) escolherEdicao(valor.editions[0].id, valor); })
+      .catch((motivo) => setErro(mensagemDeErro(motivo))).finally(() => setCarregando(false));
+  }, []);
+
+  function escolherEdicao(id: string, origem = usuarioAtual) {
+    const edicaoEscolhida = origem?.editions.find((item) => item.id === id) ?? origem?.editions[0];
+    if (!edicaoEscolhida) return;
+    setEdicaoId(edicaoEscolhida.id);
+    setDia(defaultOperationalDay(edicaoEscolhida.startDate, edicaoEscolhida.endDate));
+    const permitidos = navegacaoPorPapel[edicaoEscolhida.role] ?? ["home"];
+    setModulo(permitidos.includes(modulo) ? modulo : "home");
+  }
+
+  async function atualizarUsuario() {
+    const valor = await obterSessao();
+    setUsuarioAtual(valor);
+    return valor;
+  }
+
+  async function entrar(evento: FormEvent) {
+    evento.preventDefault();
+    if (envioAtual.current) return;
+    setErro(""); setAviso("");
+    const analisado = loginSchema.safeParse({ username: nomeUsuario, password: senha });
+    if (!analisado.success) { setErro("Confira o usuário e a senha. O usuário usa letras sem acento, números, ponto, hífen ou sublinhado."); return; }
+    envioAtual.current = true;
+    setOcupado(true);
+    try {
+      const resposta = await requisitar<undefined>("/auth/login", { method: "POST", body: analisado.data });
+      void resposta;
+      const valor = await atualizarUsuario();
+      setMenuAberto(false);
+      if (valor?.editions[0]) escolherEdicao(valor.editions[0].id, valor);
+    } catch (motivo) { setErro(mensagemDeErro(motivo)); } finally { envioAtual.current = false; setOcupado(false); }
+  }
+
+  async function trocarSenha(evento: FormEvent) {
+    evento.preventDefault();
+    if (envioAtual.current) return;
+    setErro(""); setAviso("");
+    const analisado = changePasswordSchema.safeParse({ currentPassword: senhaAtual, newPassword: novaSenha });
+    if (!analisado.success) { setErro(analisado.error.issues[0]?.message ?? "Use uma senha diferente, de 15 a 128 caracteres."); return; }
+    envioAtual.current = true;
+    setOcupado(true);
+    try {
+      await requisitar("/auth/password", { method: "POST", body: analisado.data });
+      setUsuarioAtual(null); setSenhaAtual(""); setNovaSenha(""); setSenha("");
+      setAviso("Senha atualizada. Entre novamente. As sessões anteriores foram encerradas.");
+    } catch (motivo) { setErro(mensagemDeErro(motivo)); } finally { envioAtual.current = false; setOcupado(false); }
+  }
+
+  async function sair() {
+    setOcupado(true); setErro("");
+    try { await requisitar("/auth/logout", { method: "POST", body: {} }); setMenuAberto(false); setUsuarioAtual(null); }
+    catch (motivo) { setErro(mensagemDeErro(motivo)); } finally { setOcupado(false); }
+  }
+
+  const edicao = usuarioAtual?.editions.find((item) => item.id === edicaoId) ?? usuarioAtual?.editions[0];
+  const modulos = edicao ? navegacaoPorPapel[edicao.role] ?? ["home"] : [];
+
+  useEffect(() => {
+    if (!usuarioAtual || usuarioAtual.mustChangePassword) return;
+    requisitar<NotaInterna[]>("/notifications").then(setNotas).catch(() => setNotas([]));
+  }, [usuarioAtual, modulo]);
+
+  if (carregando) return <AcessoCarregando />;
+  if (!usuarioAtual || usuarioAtual.mustChangePassword || modulo === "password") {
+    const modo = !usuarioAtual ? "login" : usuarioAtual.mustChangePassword ? "obrigatoria" : "voluntaria";
+    return <Acesso
+      modo={modo}
+      nomeUsuario={nomeUsuario}
+      senha={senha}
+      senhaAtual={senhaAtual}
+      novaSenha={novaSenha}
+      erro={erro}
+      aviso={aviso}
+      ocupado={ocupado}
+      aoMudarNomeUsuario={setNomeUsuario}
+      aoMudarSenha={setSenha}
+      aoMudarSenhaAtual={setSenhaAtual}
+      aoMudarNovaSenha={setNovaSenha}
+      aoEntrar={entrar}
+      aoTrocarSenha={trocarSenha}
+      aoVoltar={() => setModulo("home")}
+    />;
+  }
+
+  const Pagina = paginas[modulo] ?? Painel;
+  return <LayoutPrincipal
+    recolhida={recolhida}
+    menuAberto={menuAberto}
+    modulo={modulo}
+    modulos={modulos}
+    nome={usuarioAtual.name}
+    anoEdicao={edicao?.year}
+    nomeEdicao={edicao?.name}
+    papel={edicao?.role}
+    somenteLeitura={edicao?.readOnly}
+    situacaoEdicao={edicao?.status}
+    variasEdicoes={usuarioAtual.editions.length > 1}
+    edicoes={usuarioAtual.editions}
+    edicaoId={edicao?.id}
+    exibirNotas={exibirNotas}
+    notas={notas}
+    erro={erro}
+    aoAlternarRecolhimento={() => setRecolhida((valor) => !valor)}
+    aoAbrirMenu={() => setMenuAberto(true)}
+    aoFecharMenu={() => setMenuAberto(false)}
+    aoEscolherModulo={setModulo}
+    aoAlternarNotas={() => setExibirNotas(!exibirNotas)}
+    aoMarcarNota={(id) => { requisitar(`/notifications/${id}/read`, { method: "POST", body: {} }).then(() => setNotas(notas.map((item) => item.id === id ? { ...item, readAt: new Date().toISOString() } : item))); }}
+    aoEscolherEdicao={escolherEdicao}
+  >
+    {edicao ? <Pagina edicao={edicao} dia={dia} definirDia={setDia} edicoes={usuarioAtual.editions} aoEscolherEdicao={escolherEdicao} /> : <p className="text-muted-foreground">Sua conta ainda não está vinculada a uma edição.</p>}
+  </LayoutPrincipal>;
+}

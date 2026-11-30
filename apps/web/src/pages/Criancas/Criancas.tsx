@@ -1,0 +1,97 @@
+import { useRef } from "react";
+import { Aviso } from "@/components/ui/Aviso";
+import { EstadoConsulta } from "@/components/ui/EstadoConsulta";
+import { Vazio } from "@/components/ui/Vazio";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import type { PropriedadesPagina } from "@/types/pagina";
+import { CartaoApresentacao } from "./components/CartaoApresentacao";
+import { CartaoCrianca } from "./components/CartaoCrianca";
+import { FichaCrianca } from "./components/FichaCrianca";
+import { FiltrosCriancas } from "./components/FiltrosCriancas";
+import { ModalNovaCrianca } from "./components/ModalNovaCrianca";
+import { useCriancas } from "./hooks/useCriancas";
+
+export function Criancas({ edicao, edicoes = [], aoEscolherEdicao }: PropriedadesPagina) {
+  return <TelaCriancas key={edicao.id} edicao={edicao} edicoes={edicoes} aoEscolherEdicao={aoEscolherEdicao} />;
+}
+
+function TelaCriancas({ edicao, edicoes = [], aoEscolherEdicao }: Pick<PropriedadesPagina, "edicao" | "edicoes" | "aoEscolherEdicao">) {
+  const tela = useCriancas(edicao);
+  const botaoNova = useRef<HTMLButtonElement>(null);
+  const podeCadastrar = tela.coordenacao && !edicao.readOnly;
+
+  function fecharModal() {
+    tela.fecharModal();
+    botaoNova.current?.focus();
+  }
+
+  return (
+    <div className="grid gap-4">
+      <CartaoApresentacao
+        total={tela.total}
+        totalGeral={tela.totalGeral}
+        consultaRestrita={tela.consultaRestrita}
+        carregando={tela.carregando}
+        turma={!tela.coordenacao}
+        podeCadastrar={podeCadastrar}
+        aoCadastrar={tela.abrirModal}
+        botaoRef={botaoNova}
+      />
+      {!tela.coordenacao ? <Aviso>Você vê apenas as crianças da sua turma. O cadastro de novas matrículas fica com a coordenação geral.</Aviso> : null}
+      <FiltrosCriancas
+        edicao={edicao}
+        edicoes={edicoes}
+        aoEscolherEdicao={aoEscolherEdicao}
+        coordenacao={tela.coordenacao}
+        busca={tela.busca}
+        aoBuscar={tela.definirBusca}
+        filtros={tela.filtros}
+        aoFiltrar={tela.definirFiltro}
+        turmas={tela.turmas}
+        aoLimpar={tela.limparFiltros}
+        filtrosAtivos={tela.filtrosAtivos}
+      />
+      {tela.aviso ? <Aviso>{tela.aviso}</Aviso> : null}
+      <EstadoConsulta erro={tela.erro} carregando={tela.carregando && tela.itens.length === 0} rotulo="Carregando crianças…">
+        {tela.itens.length ? (
+          <ul className={cn("grid gap-4 md:grid-cols-2 xl:grid-cols-3", tela.carregando && "opacity-60")} aria-busy={tela.carregando}>
+            {tela.itens.map((crianca) => <li key={crianca.childId}><CartaoCrianca crianca={crianca} aoAbrir={tela.abrirFicha} /></li>)}
+          </ul>
+        ) : <Vazio>{tela.filtrosAtivos ? "Nenhuma criança encontrada com esses filtros." : tela.coordenacao ? "Nenhuma criança cadastrada." : "Nenhuma criança na sua turma."}</Vazio>}
+      </EstadoConsulta>
+      {tela.total > 0 ? (
+        <nav className="flex flex-wrap items-center justify-between gap-3" aria-label="Paginação das crianças">
+          <p className="text-sm text-muted-foreground">Mostrando {tela.inicio}–{tela.fim} de {tela.total}</p>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" disabled={!tela.temAnterior || tela.carregando} onClick={tela.aoAnterior}>Anterior</Button>
+            <Button type="button" variant="outline" disabled={!tela.temProxima || tela.carregando} onClick={tela.aoProxima}>Próxima</Button>
+          </div>
+        </nav>
+      ) : null}
+      {tela.selecionada ? (
+        <FichaCrianca
+          edicao={edicao}
+          detalhe={tela.detalhe.dados}
+          carregando={tela.detalhe.carregando}
+          erro={tela.detalhe.erro}
+          aoFechar={tela.fecharFicha}
+        />
+      ) : null}
+      {tela.modalAberto && podeCadastrar ? (
+        <ModalNovaCrianca
+          edicao={edicao}
+          aoFechar={fecharModal}
+          aoAtualizar={tela.recarregar}
+          aoConcluir={(complemento) => {
+            tela.recarregar();
+            tela.definirAviso(complemento
+              ? `Matrícula registrada. A criança fica aguardando confirmação. ${complemento}`
+              : "Matrícula registrada. A criança fica aguardando confirmação.");
+            fecharModal();
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}

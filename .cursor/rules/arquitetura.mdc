@@ -1,0 +1,41 @@
+---
+description: Estrutura e nomenclatura do frontend ColôniaConnect
+globs: apps/web/**/*.{ts,tsx,css}
+alwaysApply: false
+---
+
+# Arquitetura do frontend
+
+Aplique ao alterar `apps/web`. Mantenha o monorepo (`apps/web`, `apps/api`, `packages/shared`, `prisma`). Não reorganize a arquitetura sem autorização explícita.
+
+## Diretórios
+
+- `pages/<Modulo>/`: uma funcionalidade por pasta. A página `<Modulo>.tsx` só compõe a tela.
+- No módulo, quando houver responsabilidade real: `<modulo>.api.ts` chama `services/api.ts`; `<modulo>.types.ts` guarda tipos do módulo; `components/` e `hooks/` ficam só o que é exclusivo dele.
+- Módulos: Painel, Criancas, Inscricoes, Chamada, Cozinha, Ocorrencias, Cronograma, Tarefas, Financeiro, Patrocinadores, Equipe, Relatorios.
+- `components/`: peças globais. `layout` tem Cabecalho, BarraLateral e LayoutPrincipal. `ui` tem as peças reutilizadas. Preserve `button.tsx`.
+- `services/api.ts`: único cliente HTTP. Páginas e módulos não chamam `fetch` direto.
+- `hooks/useRecurso.ts`, `types/`, `lib/` e `styles/` continuam compartilhados.
+- Tailwind diretamente no `className` do `.tsx` é o padrão obrigatório. O estilo fica no arquivo do componente ou da página que desenha o elemento.
+- `styles/estilos.css` guarda só a entrada do Tailwind, os tokens de identidade, a base do `body` e o comportamento global de botão, campo e foco. Não recrie seletores centralizados nem arquivos de strings de classe (`classes.ts`, `*.estilos.ts`).
+- Um estilo fora do `className` precisa ser exceção justificada: token, fonte, animação ou regra que o utilitário não represente. Não use `@apply` para substituir o estilo de um componente.
+- Reutilize um tipo de `@colonia/shared` antes de criar outro. Não crie pasta vazia nem arquivo genérico (`utils2`, `novo`, `temp`, `final`).
+
+## Nomenclatura
+
+- Pastas, arquivos, funções, variáveis e componentes do projeto: português brasileiro.
+- Componentes e tipos: PascalCase. Funções e variáveis: camelCase. O `.tsx` leva o nome do componente, sem sufixo `Page` ou `Screen`.
+- Preserve biblioteca, protocolo e contrato externo: rotas, métodos, campos da API, enums de `@colonia/shared`, `cn` e `Button`.
+- Identificadores de módulo (`home`, `children`, `enrollment`, `attendance`, `kitchen`, `occurrences`, `schedule`, `tasks`, `finance`, `sponsors`, `people`, `reports`, `password`) são a navegação por estado. Não os troque por rotas.
+
+## Limites
+
+- Não concentre várias páginas, nem interface e HTTP, no mesmo arquivo.
+- Não introduza React Router nem altere autenticação, edição e dia operacional numa tarefa só de estrutura.
+- Não altere backend, Prisma, migrações ou `packages/shared` sem autorização.
+- Não mude a hierarquia do shell nem a ordem do CSS importado em `main.tsx`.
+
+```tsx
+// ruim: requisitar("/editions/.../children") dentro de Criancas.tsx
+// bom: pages/Criancas/criancas.api.ts chama requisitar; a página usa listarCriancas
+```

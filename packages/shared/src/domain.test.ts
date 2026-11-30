@@ -1,0 +1,117 @@
+import { expect, test } from "vitest";
+import {
+  CLASSROOM_BANDS, REFERENCE_EDITION_AGE_DATE, REFERENCE_EDITION_YEAR, addDays, ageOn, audiencesOverlap, bandForAge, birthRangeForAges, canCancelTask, duplicateReasons,
+  enrollmentAgeMessage, executesTask, kitchenView, ledgerBalance, orderedWaitlist, scheduleDecision, taskStartsPending,
+  type ActivityView,
+} from "./domain.js";
+
+const reference = "2027-01-16";
+
+test("the 2027 edition calculates age on 9 January", () => {
+  expect(REFERENCE_EDITION_YEAR).toBe(2027);
+  expect(REFERENCE_EDITION_AGE_DATE).toBe("2027-01-09");
+  expect(ageOn("2019-01-09", REFERENCE_EDITION_AGE_DATE)).toBe(8);
+  expect(ageOn("2019-01-10", REFERENCE_EDITION_AGE_DATE)).toBe(7);
+  expect(ageOn("2019-01-10", "2027-01-16")).toBe(8);
+});
+
+test("age uses the edition date instead of today", () => {
+  expect(ageOn("2014-12-01", reference)).toBe(12);
+  expect(ageOn("2014-12-01", "2026-11-12")).toBe(11);
+  expect(ageOn("2013-01-16", reference)).toBe(14);
+  expect(ageOn("2013-01-17", reference)).toBe(13);
+  expect(ageOn("2011-01-17", reference)).toBe(15);
+  expect(ageOn("2011-01-16", reference)).toBe(16);
+  expect(ageOn("2023-01-16", reference)).toBe(4);
+  expect(ageOn("2023-01-17", reference)).toBe(3);
+  expect(bandForAge(5)?.name).toBe("4 e 5 anos");
+  expect(bandForAge(13)?.name).toBe("Estágio");
+  expect(bandForAge(15)?.name).toBe("Estágio");
+  expect(enrollmentAgeMessage(3)).toMatch(/menos de 4/);
+  expect(enrollmentAgeMessage(16)).toMatch(/colaborador/);
+  expect(enrollmentAgeMessage(8)).toBeNull();
+  expect(enrollmentAgeMessage(4)).toBeNull();
+  expect(enrollmentAgeMessage(15)).toBeNull();
+  expect(CLASSROOM_BANDS.map((band) => band.ageGroup)).toEqual(["4-5", "6", "7", "8", "9", "10", "11", "12", "estagio"]);
+  expect(CLASSROOM_BANDS.find((band) => band.ageGroup === "12")).toMatchObject({ minAge: 12, maxAge: 12, name: "12 anos" });
+  expect(CLASSROOM_BANDS.find((band) => band.ageGroup === "estagio")).toMatchObject({ minAge: 13, maxAge: 15, name: "Estágio" });
+  expect(bandForAge(5)?.ageGroup).toBe("4-5");
+  expect(bandForAge(6)?.ageGroup).toBe("6");
+  expect(bandForAge(11)?.ageGroup).toBe("11");
+  expect(bandForAge(12)?.ageGroup).toBe("12");
+  expect(bandForAge(13)?.ageGroup).toBe("estagio");
+  expect(bandForAge(3)).toBeNull();
+  expect(bandForAge(16)).toBeNull();
+  for (const age of [5, 6, 11, 12, 13]) {
+    const range = birthRangeForAges(reference, age, age);
+    expect(ageOn(range.from, reference)).toBe(age);
+    expect(ageOn(range.to, reference)).toBe(age);
+    expect(ageOn(addDays(range.from, -1), reference)).toBe(age + 1);
+    expect(ageOn(addDays(range.to, 1), reference)).toBe(age - 1);
+    expect(bandForAge(ageOn(range.from, reference))?.ageGroup).toBe(bandForAge(age)?.ageGroup);
+  }
+  const leap = birthRangeForAges("2024-02-29", 1, 1);
+  expect(ageOn(leap.from, "2024-02-29")).toBe(1);
+  expect(ageOn(leap.to, "2024-02-29")).toBe(1);
+});
+
+test("duplicate warning does not treat different children with the same birthday as the same person", () => {
+  expect(duplicateReasons(
+    { fullName: "Ana Souza", birthDate: "2018-05-02", guardianNames: ["Maria Souza"] },
+    { fullName: "Ana Souza", birthDate: "2018-05-02", guardianNames: ["Maria Souza"] },
+  )).toHaveLength(2);
+  expect(duplicateReasons(
+    { fullName: "Bruno Lima", birthDate: "2018-05-02", guardianNames: [] },
+    { fullName: "Ana Souza", birthDate: "2018-05-02", guardianNames: [] },
+  )).toEqual([]);
+});
+
+test("waitlist keeps the original registration order", () => {
+  const rows = [
+    { id: "b", registeredAt: "2026-11-02T00:00:00.000Z", status: "WAITLISTED" },
+    { id: "a", registeredAt: "2026-11-01T00:00:00.000Z", status: "RESERVED" },
+    { id: "c", registeredAt: "2026-11-01T00:00:00.000Z", status: "WAITLISTED" },
+  ];
+  expect(orderedWaitlist(rows).map((row) => row.id)).toEqual(["c", "b"]);
+});
+
+test("schedule priority blocks only the shared audience", () => {
+  const general: ActivityView = { id: "g", origin: "GENERAL", date: "2027-01-16", startTime: "09:00", endTime: "10:00", wholeEdition: false, teamId: null, classroomIds: ["room-6"], title: "Gincana", createdById: "coord" };
+  const local: ActivityView = { ...general, id: "l", origin: "LOCAL", title: "Roda", createdById: "teacher" };
+  const otherRoom: ActivityView = { ...local, id: "o", classroomIds: ["room-7"], title: "Outra" };
+  const kitchen: ActivityView = { ...local, id: "k", classroomIds: [], teamId: "kitchen", title: "Preparo" };
+  expect(scheduleDecision([general], local).type).toBe("blocked");
+  expect(scheduleDecision([local], general).overshadowed.map((item) => item.id)).toEqual(["l"]);
+  expect(scheduleDecision([otherRoom], local).type).toBe("ok");
+  expect(audiencesOverlap(kitchen, otherRoom)).toBe(false);
+  expect(scheduleDecision([kitchen], { ...kitchen, id: "new", title: "Outra equipe", teamId: "finance" }).localSignals).toEqual([]);
+});
+
+test("inter-sector tasks stay pending and only the executing side reopens them", () => {
+  expect(taskStartsPending({ creatorRole: "CLASS_COORDINATOR", creatorTeamId: null, creatorClassroomId: "room", targetTeamId: "kitchen", targetClassroomId: null })).toBe(true);
+  expect(taskStartsPending({ creatorRole: "CLASS_COORDINATOR", creatorTeamId: null, creatorClassroomId: "room", targetTeamId: null, targetClassroomId: "room" })).toBe(false);
+  expect(taskStartsPending({ creatorRole: "COORDINATION", creatorTeamId: null, creatorClassroomId: null, targetTeamId: "kitchen", targetClassroomId: null })).toBe(false);
+  expect(executesTask({ role: "KITCHEN", teamId: "kitchen", classroomId: null }, { targetTeamId: "kitchen", targetClassroomId: null })).toBe(true);
+  expect(executesTask({ role: "CLASS_COORDINATOR", teamId: null, classroomId: "room" }, { targetTeamId: "kitchen", targetClassroomId: null })).toBe(false);
+  expect(canCancelTask({ userId: "author", role: "CLASS_COORDINATOR" }, { createdById: "author" })).toBe(true);
+  expect(canCancelTask({ userId: "other", role: "KITCHEN" }, { createdById: "author" })).toBe(false);
+});
+
+test("kitchen totals do not treat two restrictions as two children", () => {
+  const view = kitchenView([
+    { id: "1", name: "Lia", classroom: "6 anos", present: true, restrictions: [{ key: "lactose", label: "Lactose", notes: null }, { key: "gluten", label: "Glúten", notes: null }] },
+    { id: "2", name: "Bob", classroom: "6 anos", present: false, restrictions: [{ key: "lactose", label: "Lactose", notes: null }] },
+    { id: "3", name: "Teo", classroom: "7 anos", present: true, restrictions: [] },
+  ]);
+  expect(view.summary).toEqual([{ key: "lactose", label: "Lactose", children: 1 }, { key: "gluten", label: "Glúten", children: 1 }]);
+  expect(view.distinctChildren).toBe(1);
+  expect(view.classrooms.flatMap((classroom) => classroom.cards.map((card) => card.name))).toEqual(["Lia"]);
+});
+
+test("ledger balance keeps reversal history in the sum", () => {
+  expect(ledgerBalance([
+    { direction: "OUT", amount: "40.00" },
+    { direction: "IN", amount: "40.00" },
+    { direction: "IN", amount: "10.50" },
+  ])).toBe("10.50");
+});

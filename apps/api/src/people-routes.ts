@@ -1,0 +1,401 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import {
+  ageOn, assistSchema, bandForAge, childAddressSchema, childInputSchema, childPreviewSchema, childRegistryQuerySchema, duplicateReasons,
+  enrollmentAgeMessage, isoDate, medicationSchema, neuroInputSchema, normalizeName, personNameSchema, restrictionInputSchema,
+  termSchema, volunteerSchema,
+} from "@colonia/shared";
+import type { PrismaClient } from "./generated/client.js";
+import type { createAccess } from "./access.js";
+import { listChildRegistry } from "./child-registry.js";
+import { hashPassword, temporaryPassword } from "./security.js";
+import { HttpError, phoneDigits, readInput } from "./http.js";
+
+type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
+
+type ChildProfile = {
+  address?: { street: string | null; neighborhood: string | null; number: string | null };
+  neuro?: { neuroatypical: boolean; neuroCondition: string | null; neuroNotes: string | null };
+};
+
+function profileData(profile: ChildProfile, mode: "create" | "update") {
+  const data: {
+    street?: string | null;
+    neighborhood?: string | null;
+    streetNumber?: string | null;
+    neuroatypical?: boolean | null;
+    neuroCondition?: string | null;
+    neuroNotes?: string | null;
+  } = {};
+  const address = profile.address;
+  if (mode === "create") {
+    data.street = address?.street ?? null;
+    data.neighborhood = address?.neighborhood ?? null;
+    data.streetNumber = address?.number ?? null;
+    data.neuroatypical = profile.neuro?.neuroatypical ?? null;
+    data.neuroCondition = profile.neuro?.neuroCondition ?? null;
+    data.neuroNotes = profile.neuro?.neuroNotes ?? null;
+    return data;
+  }
+  if (address?.street) data.street = address.street;
+  if (address?.neighborhood) data.neighborhood = address.neighborhood;
+  if (address?.number) data.streetNumber = address.number;
+  if (profile.neuro) {
+    data.neuroatypical = profile.neuro.neuroatypical;
+    data.neuroCondition = profile.neuro.neuroCondition;
+    data.neuroNotes = profile.neuro.neuroNotes;
+  }
+  return data;
+}
+
+async function linkGuardian(tx: Tx, childId: string, guardian: { fullName: string; relationship: string; phone: string; secondaryPhone?: string | null }) {
+  const name = normalizeName(guardian.fullName);
+  const secondaryPhone = guardian.secondaryPhone || null;
+  const links = await tx.childGuardian.findMany({ where: { childId }, include: { guardian: { select: { id: true, fullName: true, phone: true } } } });
+  const linked = links.find((link) => link.guardian.phone === guardian.phone && normalizeName(link.guardian.fullName) === name);
+  if (linked) {
+    if (secondaryPhone) await tx.guardian.update({ where: { id: linked.guardian.id }, data: { secondaryPhone } });
+    return;
+  }
+  const candidates = await tx.guardian.findMany({ where: { phone: guardian.phone }, select: { id: true, fullName: true } });
+  const reusable = candidates.find((item) => normalizeName(item.fullName) === name);
+  const guardianId = reusable?.id ?? (await tx.guardian.create({ data: { fullName: guardian.fullName, phone: guardian.phone, secondaryPhone } })).id;
+  if (reusable && secondaryPhone) await tx.guardian.update({ where: { id: reusable.id }, data: { secondaryPhone } });
+  await tx.childGuardian.create({ data: { childId, guardianId, relationship: guardian.relationship } });
+}
+
+function isUniqueViolation(error: unknown) {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+}
+
+type Access = ReturnType<typeof createAccess>;
+const editionParams = z.object({ editionId: z.uuid() });
+const childParams = z.object({ editionId: z.uuid(), childId: z.uuid() });
+
+async function enrollmentFor(db: PrismaClient, editionId: string, childId: string, classroomId: string | null) {
+  return db.enrollment.findFirst({
+    where: { editionId, childId, ...(classroomId ? { classroomId } : {}) },
+    include: { classroom: { select: { id: true, name: true, minAge: true, maxAge: true } } },
+  });
+}
+
+export function registerPeople(app: FastifyInstance, db: PrismaClient, access: Access) {
+  app.get("/api/v1/accounts", async (request, reply) => {
+    if (!await access.requireCoordination(request, reply)) return;
+    const users = await db.user.findMany({
+      orderBy: { username: "asc" },
+      select: {
+        id: true, username: true, active: true, mustChangePassword: true,
+        volunteer: { select: { id: true, fullName: true, assignments: {
+          where: { active: true }, select: { role: true, edition: { select: { name: true, year: true } } },
+        } } },
+      },
+    });
+    return users.map((user) => ({
+      id: user.id, username: user.username, active: user.active, mustChangePassword: user.mustChangePassword,
+      name: user.volunteer.fullName, volunteerId: user.volunteer.id,
+      assignments: user.volunteer.assignments.map((item) => ({ role: item.role, edition: `${item.edition.name} ${item.edition.year}` })),
+    }));
+  });
+
+  app.post("/api/v1/accounts/:userId/reset", async (request, reply) => {
+    const actor = await access.requireCoordination(request, reply);
+    if (!actor) return;
+    const { userId } = readInput(z.object({ userId: z.uuid() }), request.params);
+    const password = temporaryPassword();
+    const passwordHash = await hashPassword(password);
+    const updated = await db.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM colonia.users WHERE id = ${userId}::uuid AND active FOR UPDATE`;
+      if (!rows.length) return false;
+      await tx.user.update({ where: { id: userId }, data: { passwordHash, mustChangePassword: true } });
+      await tx.session.deleteMany({ where: { userId } });
+      await tx.auditLog.create({ data: { actorId: actor.userId, action: "password.reset.by_coordination", targetId: userId } });
+      return true;
+    });
+    if (!updated) return reply.code(409).send({ message: "A conta não está ativa." });
+    const user = await db.user.findUnique({ where: { id: userId }, select: { username: true, volunteer: { select: { fullName: true } } } });
+    return { username: user?.username, name: user?.volunteer.fullName, temporaryPassword: password };
+  });
+
+  app.post("/api/v1/accounts/:userId/active", async (request, reply) => {
+    const actor = await access.requireCoordination(request, reply);
+    if (!actor) return;
+    const { userId } = readInput(z.object({ userId: z.uuid() }), request.params);
+    const { active } = readInput(z.object({ active: z.boolean() }).strict(), request.body);
+    const result = await db.user.updateMany({ where: { id: userId }, data: { active } });
+    if (!result.count) return reply.code(404).send({ message: "Conta não encontrada." });
+    if (!active) await db.session.deleteMany({ where: { userId } });
+    await db.auditLog.create({ data: { actorId: actor.userId, action: active ? "account.activated" : "account.deactivated", targetId: userId } });
+    return reply.code(204).send();
+  });
+
+  app.get("/api/v1/editions/:editionId/volunteers", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "staff:read", false);
+    if (!scope) return;
+    const seeAccounts = scope.role === "COORDINATION";
+    const rows = await db.editionAssignment.findMany({
+      where: { editionId, active: true, ...(scope.role === "CLASS_COORDINATOR" ? { classroomId: scope.classroomId } : scope.role === "COORDINATION" ? {} : { teamId: scope.teamId }) },
+      include: { volunteer: { include: { user: { select: { id: true, username: true, active: true, mustChangePassword: true } } } }, team: { select: { name: true } }, classroom: { select: { name: true } } },
+      orderBy: { volunteer: { fullName: "asc" } },
+    });
+    return rows.map((row) => ({
+      volunteerId: row.volunteerId, name: row.volunteer.fullName, phone: row.volunteer.phone, role: row.role,
+      teamId: row.teamId, teamName: row.team?.name ?? null, classroomId: row.classroomId, classroomName: row.classroom?.name ?? null,
+      account: seeAccounts && row.volunteer.user ? { id: row.volunteer.user.id, username: row.volunteer.user.username, active: row.volunteer.user.active, mustChangePassword: row.volunteer.user.mustChangePassword } : row.volunteer.user ? { active: row.volunteer.user.active } : null,
+    }));
+  });
+
+  app.post("/api/v1/editions/:editionId/volunteers", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "people:write", true);
+    if (!scope) return;
+    const input = readInput(volunteerSchema, request.body);
+    const phone = phoneDigits(input.phone);
+    if (input.role === "MONITOR" && input.username) throw new HttpError(400, "Monitores não recebem acesso ao sistema.");
+    if (input.role === "COORDINATION" && (input.teamId || input.classroomId)) throw new HttpError(400, "A coordenação geral não fica vinculada a uma turma ou equipe.");
+    if (input.role === "CLASS_COORDINATOR" && !input.classroomId) throw new HttpError(400, "Escolha a turma do coordenador.");
+    if (["KITCHEN", "PURCHASING", "RECREATION", "FINANCE"].includes(input.role) && !input.teamId) throw new HttpError(400, "Escolha a equipe deste responsável.");
+    if (input.role === "MONITOR" && !input.teamId && !input.classroomId) throw new HttpError(400, "Vincule o monitor a uma equipe ou turma.");
+    if (input.classroomId && !await db.classroom.findFirst({ where: { id: input.classroomId, editionId }, select: { id: true } })) throw new HttpError(400, "A turma não pertence a esta edição.");
+    if (input.teamId && !await db.team.findFirst({ where: { id: input.teamId, editionId }, select: { id: true } })) throw new HttpError(400, "A equipe não pertence a esta edição.");
+    if (input.role === "CLASS_COORDINATOR" && await db.editionAssignment.findFirst({ where: { editionId, role: "CLASS_COORDINATOR", classroomId: input.classroomId, active: true }, select: { volunteerId: true } })) {
+      throw new HttpError(409, "Esta turma já tem um coordenador ativo.");
+    }
+    const password = input.username ? temporaryPassword() : null;
+    const passwordHash = password ? await hashPassword(password) : null;
+    const created = await db.$transaction(async (tx) => {
+      const volunteer = await tx.volunteer.create({ data: { fullName: input.fullName, phone } });
+      await tx.editionAssignment.create({ data: { editionId, volunteerId: volunteer.id, role: input.role, teamId: input.teamId ?? null, classroomId: input.classroomId ?? null } });
+      if (input.username && password) {
+        await tx.user.create({ data: { username: input.username, volunteerId: volunteer.id, passwordHash: passwordHash!, mustChangePassword: true } });
+      }
+      await tx.auditLog.create({ data: { actorId: scope.actor.userId, editionId, action: "volunteer.created", targetId: volunteer.id } });
+      return volunteer.id;
+    });
+    return reply.code(201).send({ volunteerId: created, temporaryPassword: password });
+  });
+
+  // Lista só as matrículas desta edição. Ocorrências depende de enrollmentId, status e fullName.
+  app.get("/api/v1/editions/:editionId/children", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "children:read", false);
+    if (!scope) return;
+    if (scope.role === "CLASS_COORDINATOR" && !scope.classroomId) return reply.code(403).send({ message: "Acesso indisponível." });
+    const rows = await db.enrollment.findMany({
+      where: { editionId, ...(scope.role === "CLASS_COORDINATOR" ? { classroomId: scope.classroomId! } : {}) },
+      orderBy: [{ classroom: { name: "asc" } }, { child: { fullName: "asc" } }],
+      take: 500,
+      select: { id: true, status: true, registeredAt: true, child: { select: { id: true, fullName: true, birthDate: true } }, classroom: { select: { id: true, name: true } } },
+    });
+    return rows.map((row) => ({
+      enrollmentId: row.id, status: row.status, registeredAt: row.registeredAt, childId: row.child.id,
+      fullName: row.child.fullName, birthDate: isoDate(row.child.birthDate),
+      age: ageOn(isoDate(row.child.birthDate), isoDate(scope.edition.ageReferenceDate)),
+      classroom: row.classroom,
+    }));
+  });
+
+  app.post("/api/v1/editions/:editionId/children/preview", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "children:registry", false);
+    if (!scope) return;
+    const input = readInput(childPreviewSchema, request.body);
+    const birthDate = new Date(`${input.birthDate}T00:00:00.000Z`);
+    const previewSelect = { id: true, fullName: true, birthDate: true, fatherName: true, motherName: true, guardians: { select: { guardian: { select: { fullName: true } } } } } as const;
+    const exact = await db.child.findMany({
+      where: { birthDate, fullName: { equals: input.fullName, mode: "insensitive" } },
+      take: 10,
+      select: previewSelect,
+    });
+    const related = await db.child.findMany({
+      where: {
+        ...(exact.length ? { id: { notIn: exact.map((child) => child.id) } } : {}),
+        OR: [{ birthDate }, { fullName: { contains: input.fullName.split(/\s+/)[0] ?? input.fullName, mode: "insensitive" } }],
+      },
+      take: 30,
+      select: previewSelect,
+    });
+    const candidates = [...exact, ...related];
+    const matches = candidates.flatMap((child) => {
+      const reasons = duplicateReasons(input, { ...child, birthDate: isoDate(child.birthDate), guardianNames: child.guardians.map((item) => item.guardian.fullName) });
+      return reasons.length ? [{ id: child.id, fullName: child.fullName, birthDate: isoDate(child.birthDate), reasons }] : [];
+    });
+    return { matches };
+  });
+
+  app.post("/api/v1/editions/:editionId/children", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "children:write", true);
+    if (!scope) return;
+    const input = readInput(childInputSchema, request.body);
+    const age = ageOn(input.birthDate, isoDate(scope.edition.ageReferenceDate));
+    const blocked = enrollmentAgeMessage(age);
+    if (blocked) throw new HttpError(409, blocked);
+    const band = bandForAge(age);
+    if (!band) throw new HttpError(409, "Não há turma para esta idade na data da edição.");
+    const classroom = scope.role === "CLASS_COORDINATOR"
+      ? await db.classroom.findFirst({ where: { id: scope.classroomId ?? "", editionId } })
+      : await db.classroom.findFirst({ where: { editionId, ageGroup: band.ageGroup } });
+    if (!classroom) throw new HttpError(409, "Crie as turmas da edição antes de inscrever.");
+    if (classroom.minAge != null && classroom.maxAge != null && (age < classroom.minAge || age > classroom.maxAge)) {
+      throw new HttpError(409, "A idade na data da edição não corresponde à sua turma.");
+    }
+    if (scope.role === "CLASS_COORDINATOR" && classroom.id !== scope.classroomId) throw new HttpError(403, "Acesso indisponível.");
+    try {
+      const childId = await db.$transaction(async (tx) => {
+        const current = input.existingChildId ? await tx.child.findUnique({ where: { id: input.existingChildId } }) : null;
+        if (input.existingChildId && !current) throw new HttpError(404, "Criança não encontrada.");
+        if (current && isoDate(current.birthDate) !== input.birthDate) throw new HttpError(409, "A data de nascimento não confere com o cadastro existente.");
+        const child = current
+          ? await tx.child.update({ where: { id: current.id }, data: profileData(input, "update") })
+          : await tx.child.create({
+            data: {
+              fullName: input.fullName, birthDate: new Date(`${input.birthDate}T00:00:00.000Z`),
+              fatherName: input.fatherName, motherName: input.motherName, ...profileData(input, "create"),
+            },
+          });
+        if (await tx.enrollment.findUnique({ where: { editionId_childId: { editionId, childId: child.id } }, select: { id: true } })) {
+          throw new HttpError(409, "Esta criança já está matriculada nesta edição.");
+        }
+        await linkGuardian(tx, child.id, input.guardian);
+        await tx.enrollment.create({ data: { editionId, childId: child.id, classroomId: classroom.id, status: "WAITLISTED" } });
+        await tx.auditLog.create({ data: { actorId: scope.actor.userId, editionId, action: "child.enrolled", targetId: child.id } });
+        return child.id;
+      });
+      return reply.code(201).send({ childId });
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new HttpError(409, "Esta criança já está matriculada nesta edição.");
+      throw error;
+    }
+  });
+
+  app.get("/api/v1/editions/:editionId/children/registry", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "children:registry", false);
+    if (!scope) return;
+    const query = readInput(childRegistryQuerySchema, request.query);
+    return listChildRegistry(db, editionId, isoDate(scope.edition.ageReferenceDate), query);
+  });
+
+  app.get("/api/v1/editions/:editionId/children/:childId", async (request, reply) => {
+    const { editionId, childId } = readInput(childParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "children:read", false);
+    if (!scope) return;
+    if (scope.role !== "COORDINATION") {
+      const enrollment = await enrollmentFor(db, editionId, childId, scope.role === "CLASS_COORDINATOR" ? scope.classroomId : null);
+      if (!enrollment) return reply.code(404).send({ message: "Criança não encontrada nesta edição." });
+    }
+    const child = await db.child.findUnique({
+      where: { id: childId },
+      include: {
+        guardians: { include: { guardian: true } },
+        medications: { where: { removedAt: null }, orderBy: { createdAt: "asc" } },
+        restrictions: { where: { removedAt: null }, include: { term: { select: { id: true, label: true } } } },
+        enrollments: { include: { edition: { select: { id: true, name: true, year: true } }, classroom: { select: { name: true } }, attendance: true, occurrences: { select: { id: true, type: true, level: true, status: true, createdAt: true, description: true } } }, orderBy: { edition: { year: "asc" } } },
+      },
+    });
+    if (!child) return reply.code(404).send({ message: "Criança não encontrada nesta edição." });
+    return {
+      id: child.id, fullName: child.fullName, birthDate: isoDate(child.birthDate), fatherName: child.fatherName, motherName: child.motherName,
+      age: ageOn(isoDate(child.birthDate), isoDate(scope.edition.ageReferenceDate)),
+      address: { street: child.street, neighborhood: child.neighborhood, number: child.streetNumber },
+      neuroatypical: child.neuroatypical,
+      neuroCondition: child.neuroCondition,
+      neuroNotes: child.neuroNotes,
+      guardians: child.guardians.map((item) => ({
+        id: item.guardian.id, fullName: item.guardian.fullName, relationship: item.relationship,
+        phone: item.guardian.phone, secondaryPhone: item.guardian.secondaryPhone,
+      })),
+      medications: child.medications, restrictions: child.restrictions.map((item) => ({ ...item, label: item.term?.label ?? item.correctedText ?? item.originalText })),
+      history: child.enrollments.map((item) => ({ edition: item.edition, classroom: item.classroom?.name ?? null, status: item.status, attendance: item.attendance.length, occurrences: item.occurrences })),
+    };
+  });
+
+  app.put("/api/v1/editions/:editionId/children/:childId/care", async (request, reply) => {
+    const { editionId, childId } = readInput(childParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "children:write", true);
+    if (!scope) return;
+    const body = readInput(z.object({
+      fullName: personNameSchema.optional(), fatherName: z.string().trim().max(160).nullable().optional(), motherName: z.string().trim().max(160).nullable().optional(),
+      address: childAddressSchema.optional(),
+      neuro: neuroInputSchema.optional(),
+      guardian: z.object({
+        fullName: personNameSchema,
+        relationship: z.string().trim().min(2).max(40),
+        phone: z.string(),
+        secondaryPhone: z.string().nullish(),
+      }).optional(),
+      medications: z.array(medicationSchema).max(20).optional(),
+      restrictions: z.array(restrictionInputSchema).max(30).optional(),
+    }).strict(), request.body);
+    if (scope.role !== "COORDINATION") {
+      if (!await enrollmentFor(db, editionId, childId, scope.role === "CLASS_COORDINATOR" ? scope.classroomId : null)) {
+        return reply.code(404).send({ message: "Criança não encontrada nesta edição." });
+      }
+    } else if (!await db.child.findUnique({ where: { id: childId }, select: { id: true } })) {
+      return reply.code(404).send({ message: "Criança não encontrada nesta edição." });
+    }
+    const secondaryPhone = body.guardian?.secondaryPhone ? phoneDigits(body.guardian.secondaryPhone) : null;
+    if (body.guardian) body.guardian.phone = phoneDigits(body.guardian.phone) ?? "";
+    await db.$transaction(async (tx) => {
+      const profile = profileData(body, "update");
+      if (body.fullName || body.fatherName !== undefined || body.motherName !== undefined || Object.keys(profile).length) {
+        await tx.child.update({ where: { id: childId }, data: { fullName: body.fullName, fatherName: body.fatherName ?? undefined, motherName: body.motherName ?? undefined, ...profile } });
+      }
+      if (body.guardian?.phone) await linkGuardian(tx, childId, { fullName: body.guardian.fullName, relationship: body.guardian.relationship, phone: body.guardian.phone, secondaryPhone });
+      for (const medication of body.medications ?? []) {
+        const data = { name: medication.name, dose: medication.dose, period: medication.period, schedule: medication.schedule, instructions: medication.instructions };
+        if (medication.removed && medication.id) await tx.medication.updateMany({ where: { id: medication.id, childId }, data: { removedAt: new Date() } });
+        else if (medication.id) await tx.medication.updateMany({ where: { id: medication.id, childId }, data });
+        else await tx.medication.create({ data: { childId, ...data } });
+      }
+      for (const restriction of body.restrictions ?? []) {
+        if (restriction.termId && !await tx.restrictionTerm.findFirst({ where: { id: restriction.termId, scope: restriction.scope, active: true }, select: { id: true } })) {
+          throw new HttpError(400, "A restrição escolhida não está no catálogo.");
+        }
+        if (restriction.removed && restriction.id) {
+          await tx.childRestriction.updateMany({ where: { id: restriction.id, childId }, data: { removedAt: new Date() } });
+          continue;
+        }
+        const data = { scope: restriction.scope, termId: restriction.termId ?? null, originalText: restriction.termId ? null : restriction.originalText ?? null, notes: restriction.notes ?? null };
+        if (restriction.id) await tx.childRestriction.updateMany({ where: { id: restriction.id, childId }, data });
+        else await tx.childRestriction.create({ data: { childId, ...data } });
+      }
+      await tx.auditLog.create({ data: { actorId: scope.actor.userId, editionId, action: "child.care_updated", targetId: childId } });
+    });
+    return reply.code(204).send();
+  });
+
+  app.get("/api/v1/editions/:editionId/restriction-terms", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    if (!await access.requireEdition(request, reply, editionId, "children:read", false)) return;
+    return db.restrictionTerm.findMany({ where: { active: true }, orderBy: [{ scope: "asc" }, { label: "asc" }], select: { id: true, label: true, scope: true } });
+  });
+
+  app.post("/api/v1/restriction-terms", async (request, reply) => {
+    const actor = await access.requireCoordination(request, reply);
+    if (!actor) return;
+    const input = readInput(termSchema, request.body);
+    const normalized = normalizeName(input.label);
+    const existing = await db.restrictionTerm.findMany({ where: { scope: input.scope }, select: { label: true } });
+    if (existing.some((term) => normalizeName(term.label) === normalized)) throw new HttpError(409, "Já existe um termo equivalente no catálogo. Use o termo existente.");
+    const term = await db.restrictionTerm.create({ data: { label: input.label, scope: input.scope, createdById: actor.userId } });
+    return reply.code(201).send({ id: term.id, label: term.label, scope: term.scope });
+  });
+
+  app.post("/api/v1/editions/:editionId/restriction-assist", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    if (!await access.requireEdition(request, reply, editionId, "children:write", false)) return;
+    const input = readInput(assistSchema, request.body);
+    const terms = await db.restrictionTerm.findMany({ where: { scope: input.scope, active: true }, select: { id: true, label: true } });
+    const matches = terms.filter((term) => normalizeName(term.label) === normalizeName(input.text));
+    return {
+      corrected: null,
+      assistanceAvailable: false,
+      message: "A correção automática de escrita está indisponível. Revise o texto manualmente. O cadastro pode continuar.",
+      matches,
+    };
+  });
+}

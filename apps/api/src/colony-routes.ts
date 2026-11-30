@@ -1,0 +1,386 @@
+import type { FastifyInstance } from "fastify";
+import { z } from "zod";
+import {
+  CLASSROOM_BANDS, SECTOR_TEAMS, ageOn, closeEditionSchema, defaultOperationalDay, eachDate, editionSchema,
+  isoDate, isoDateSchema, kitchenView, marksSchema, menuSchema, reopenSchema, todayInSaoPaulo, visitorSchema,
+} from "@colonia/shared";
+import type { PrismaClient } from "./generated/client.js";
+import type { createAccess, Scope } from "./access.js";
+import { resolveEnrollment } from "./enrollment-flow.js";
+import { HttpError, readInput } from "./http.js";
+
+type Access = ReturnType<typeof createAccess>;
+const editionParams = z.object({ editionId: z.uuid() });
+const callParams = z.object({ editionId: z.uuid(), classroomId: z.uuid() });
+
+function dateWithin(edition: Scope["edition"], date: string) {
+  const start = isoDate(edition.startDate);
+  const end = isoDate(edition.endDate);
+  if (date < start || date > end) throw new HttpError(400, "A data precisa estar dentro do período da edição.");
+  return date;
+}
+
+async function callState(db: PrismaClient, editionId: string, date: string, classroomId?: string) {
+  const classrooms = await db.classroom.findMany({
+    where: { editionId, ...(classroomId ? { id: classroomId } : {}) },
+    orderBy: { minAge: "asc" },
+    include: {
+      enrollments: { where: { status: "CONFIRMED" }, include: { child: { select: { fullName: true } }, attendance: { where: { date: new Date(`${date}T00:00:00.000Z`) } } }, orderBy: { child: { fullName: "asc" } } },
+      calls: { where: { date: new Date(`${date}T00:00:00.000Z`) }, include: { events: { orderBy: { createdAt: "asc" }, include: { actor: { select: { volunteer: { select: { fullName: true } } } } } } } },
+    },
+  });
+  return classrooms.map((classroom) => {
+    const children = classroom.enrollments.map((enrollment) => ({
+      enrollmentId: enrollment.id, name: enrollment.child.fullName,
+      status: enrollment.attendance[0]?.status === "PRESENT" || enrollment.attendance[0]?.status === "ABSENT" ? enrollment.attendance[0].status : null,
+    }));
+    const call = classroom.calls[0];
+    return {
+      id: classroom.id, name: classroom.name, capacity: classroom.capacity, closed: Boolean(call?.closedAt),
+      present: children.filter((child) => child.status === "PRESENT").length,
+      absent: children.filter((child) => child.status === "ABSENT").length,
+      unmarked: children.filter((child) => !child.status).length,
+      complete: children.every((child) => child.status),
+      children, events: (call?.events ?? []).map((event) => ({ action: event.action, justification: event.justification, at: event.createdAt, actor: event.actor.volunteer.fullName })),
+    };
+  });
+}
+
+export function registerColony(app: FastifyInstance, db: PrismaClient, access: Access) {
+  app.post("/api/v1/editions", async (request, reply) => {
+    const actor = await access.requireCoordination(request, reply);
+    if (!actor) return;
+    const input = readInput(editionSchema, request.body);
+    const edition = await db.$transaction(async (tx) => {
+      const created = await tx.edition.create({ data: { name: input.name, year: input.year, startDate: new Date(`${input.startDate}T00:00:00.000Z`), endDate: new Date(`${input.endDate}T00:00:00.000Z`), ageReferenceDate: new Date(`${input.ageReferenceDate}T00:00:00.000Z`) } });
+      await tx.editionAssignment.create({ data: { editionId: created.id, volunteerId: actor.volunteerId, role: "COORDINATION" } });
+      return created;
+    });
+    return reply.code(201).send({ id: edition.id });
+  });
+
+  app.patch("/api/v1/editions/:editionId", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "classrooms:write", true);
+    if (!scope) return;
+    const body = readInput(z.object({
+      name: z.string().trim().min(3).max(120).optional(),
+      ageReferenceDate: isoDateSchema.optional(),
+      activate: z.boolean().optional(),
+    }).strict(), request.body);
+    if (body.activate && scope.edition.status !== "DRAFT") throw new HttpError(409, "Somente um rascunho pode ser ativado. Uma edição encerrada não reabre.");
+    await db.edition.update({ where: { id: editionId }, data: {
+      name: body.name, status: body.activate ? "ACTIVE" : undefined,
+      ageReferenceDate: body.ageReferenceDate ? new Date(`${body.ageReferenceDate}T00:00:00.000Z`) : undefined,
+    } });
+    return { warning: body.ageReferenceDate ? "A data de referência foi alterada. As inscrições já feitas não mudam de turma automaticamente." : null };
+  });
+
+  app.post("/api/v1/editions/:editionId/structure", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "classrooms:write", true);
+    if (!scope) return;
+    await db.$transaction(async (tx) => {
+      for (const band of CLASSROOM_BANDS) {
+        await tx.classroom.upsert({
+          where: { editionId_name: { editionId, name: band.name } },
+          create: { editionId, name: band.name, ageGroup: band.ageGroup, minAge: band.minAge, maxAge: band.maxAge, capacity: 20 },
+          update: { ageGroup: band.ageGroup, minAge: band.minAge, maxAge: band.maxAge },
+        });
+      }
+      for (const team of SECTOR_TEAMS) {
+        await tx.team.upsert({ where: { editionId_name: { editionId, name: team.name } }, create: { editionId, name: team.name }, update: {} });
+      }
+    });
+    return reply.code(204).send();
+  });
+
+  app.get("/api/v1/editions/:editionId/classrooms", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "classrooms:read", false);
+    if (!scope) return;
+    if (scope.role === "CLASS_COORDINATOR" && !scope.classroomId) return [];
+    const rows = await db.classroom.findMany({
+      where: { editionId, ...(scope.role === "CLASS_COORDINATOR" ? { id: scope.classroomId! } : {}) },
+      select: { id: true, name: true, ageGroup: true, capacity: true, minAge: true, maxAge: true },
+      orderBy: { minAge: "asc" },
+    });
+    const counts = await db.enrollment.groupBy({ by: ["classroomId", "status"], where: { editionId, classroomId: { in: rows.map((row) => row.id) } }, _count: true });
+    return rows.map((row) => ({
+      ...row,
+      confirmed: counts.find((item) => item.classroomId === row.id && item.status === "CONFIRMED")?._count ?? 0,
+      reserved: counts.find((item) => item.classroomId === row.id && item.status === "RESERVED")?._count ?? 0,
+      waitlisted: counts.find((item) => item.classroomId === row.id && item.status === "WAITLISTED")?._count ?? 0,
+    }));
+  });
+
+  app.get("/api/v1/editions/:editionId/enrollments", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const query = readInput(z.object({ cursor: z.uuid().optional() }).strict(), request.query);
+    const scope = await access.requireEdition(request, reply, editionId, "enrollments:read", false);
+    if (!scope) return;
+    if (scope.role === "CLASS_COORDINATOR" && !scope.classroomId) return reply.code(403).send({ message: "Acesso indisponível." });
+    if (query.cursor && !await db.enrollment.findFirst({ where: { id: query.cursor, editionId }, select: { id: true } })) throw new HttpError(400, "Confira os dados informados.");
+    const where = { editionId, ...(scope.role === "CLASS_COORDINATOR" ? { classroomId: scope.classroomId } : {}) };
+    const rows = await db.enrollment.findMany({
+      where, ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}), take: 26,
+      orderBy: [{ registeredAt: "asc" }, { id: "asc" }],
+      select: { id: true, status: true, registeredAt: true, child: { select: { fullName: true } }, classroom: { select: { name: true } } },
+    });
+    const items = rows.slice(0, 25);
+    return { items, nextCursor: rows.length > 25 ? items[24].id : null };
+  });
+
+  for (const action of ["offer", "accept", "refuse", "confirm"] as const) {
+    app.post(`/api/v1/editions/:editionId/enrollments/:enrollmentId/${action}`, async (request, reply) => {
+      const params = readInput(z.object({ editionId: z.uuid(), enrollmentId: z.uuid() }), request.params);
+      const body = readInput(z.object({ classroomId: z.uuid().optional() }).strict(), request.body ?? {});
+      const scope = await access.requireEdition(request, reply, params.editionId, "enrollments:manage", true);
+      if (!scope) return;
+      await resolveEnrollment(db, { action, ...params, actorId: scope.actor.userId, classroomId: body.classroomId });
+      return reply.code(204).send();
+    });
+  }
+
+  app.get("/api/v1/editions/:editionId/teams", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "tasks:read", false);
+    if (!scope) return;
+    return db.team.findMany({ where: { editionId }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+  });
+
+  app.get("/api/v1/editions/:editionId/calls", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "attendance:read", false);
+    if (!scope) return;
+    const date = dateWithin(scope.edition, readInput(z.object({ date: isoDateSchema }).strict(), request.query).date);
+    const calls = await callState(db, editionId, date, scope.role === "CLASS_COORDINATOR" ? scope.classroomId ?? undefined : undefined);
+    return { date, calls };
+  });
+
+  app.put("/api/v1/editions/:editionId/calls/:classroomId", async (request, reply) => {
+    const params = readInput(callParams, request.params);
+    const scope = await access.requireEdition(request, reply, params.editionId, "attendance:write", true);
+    if (!scope) return;
+    if (scope.role === "CLASS_COORDINATOR" && scope.classroomId !== params.classroomId) return reply.code(403).send({ message: "Acesso indisponível." });
+    const body = readInput(marksSchema, request.body);
+    const date = dateWithin(scope.edition, body.date);
+    const day = new Date(`${date}T00:00:00.000Z`);
+    await db.$transaction(async (tx) => {
+      const call = await tx.attendanceCall.findUnique({ where: { classroomId_date: { classroomId: params.classroomId, date: day } } });
+      if (call?.closedAt) throw new HttpError(409, "Reabra a chamada para corrigir as presenças.");
+      const enrollments = await tx.enrollment.findMany({ where: { editionId: params.editionId, classroomId: params.classroomId, status: "CONFIRMED" }, select: { id: true } });
+      const allowed = new Set(enrollments.map((item) => item.id));
+      for (const mark of body.marks) {
+        if (!mark.enrollmentId || !allowed.has(mark.enrollmentId)) throw new HttpError(400, "Há uma criança que não pertence a esta chamada.");
+        await tx.attendance.upsert({
+          where: { enrollmentId_date: { enrollmentId: mark.enrollmentId, date: day } },
+          create: { enrollmentId: mark.enrollmentId, date: day, status: mark.status, markedById: scope.actor.userId, markedAt: new Date() },
+          update: { status: mark.status, markedById: scope.actor.userId, markedAt: new Date() },
+        });
+        await tx.attendanceChange.create({ data: { enrollmentId: mark.enrollmentId, date: day, status: mark.status, actorId: scope.actor.userId } });
+      }
+    });
+    return reply.code(204).send();
+  });
+
+  app.post("/api/v1/editions/:editionId/calls/:classroomId/close", async (request, reply) => {
+    const params = readInput(callParams, request.params);
+    const scope = await access.requireEdition(request, reply, params.editionId, "attendance:write", true);
+    if (!scope) return;
+    if (scope.role === "CLASS_COORDINATOR" && scope.classroomId !== params.classroomId) return reply.code(403).send({ message: "Acesso indisponível." });
+    const date = dateWithin(scope.edition, readInput(z.object({ date: isoDateSchema }).strict(), request.body).date);
+    const day = new Date(`${date}T00:00:00.000Z`);
+    await db.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM colonia.enrollments
+        WHERE edition_id = ${params.editionId}::uuid AND classroom_id = ${params.classroomId}::uuid AND status = 'CONFIRMED'
+        FOR UPDATE`;
+      const marks = rows.length ? await tx.attendance.findMany({ where: { enrollmentId: { in: rows.map((row) => row.id) }, date: day, status: { in: ["PRESENT", "ABSENT"] } } }) : [];
+      if (marks.length !== rows.length) throw new HttpError(409, `Ainda há ${rows.length - marks.length} criança(s) sem marcação. Presença e ausência precisam ser informadas; ninguém é lançado como ausente automaticamente.`);
+      await tx.attendanceCall.upsert({
+        where: { classroomId_date: { classroomId: params.classroomId, date: day } },
+        create: { classroomId: params.classroomId, editionId: params.editionId, date: day, closedAt: new Date(), closedById: scope.actor.userId },
+        update: { closedAt: new Date(), closedById: scope.actor.userId },
+      });
+      await tx.callEvent.create({ data: { classroomId: params.classroomId, date: day, action: "closed", actorId: scope.actor.userId } });
+    });
+    return reply.code(204).send();
+  });
+
+  app.post("/api/v1/editions/:editionId/calls/:classroomId/reopen", async (request, reply) => {
+    const params = readInput(callParams, request.params);
+    const scope = await access.requireEdition(request, reply, params.editionId, "attendance:reopen", true);
+    if (!scope) return;
+    if (scope.role === "CLASS_COORDINATOR" && scope.classroomId !== params.classroomId) return reply.code(403).send({ message: "Acesso indisponível." });
+    const body = readInput(reopenSchema, request.body);
+    const date = dateWithin(scope.edition, body.date);
+    const day = new Date(`${date}T00:00:00.000Z`);
+    const call = await db.attendanceCall.findUnique({ where: { classroomId_date: { classroomId: params.classroomId, date: day } } });
+    if (!call?.closedAt) throw new HttpError(409, "Esta chamada não está encerrada.");
+    await db.$transaction(async (tx) => {
+      await tx.attendanceCall.update({ where: { classroomId_date: { classroomId: params.classroomId, date: day } }, data: { closedAt: null, closedById: null } });
+      await tx.callEvent.create({ data: { classroomId: params.classroomId, date: day, action: "reopened", justification: body.justification, actorId: scope.actor.userId } });
+      await tx.auditLog.create({ data: { actorId: scope.actor.userId, editionId: params.editionId, action: "attendance.reopened", targetId: params.classroomId } });
+    });
+    return reply.code(204).send();
+  });
+
+  app.get("/api/v1/editions/:editionId/staff", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "staff:read", false);
+    if (!scope) return;
+    const date = dateWithin(scope.edition, readInput(z.object({ date: isoDateSchema }).strict(), request.query).date);
+    const day = new Date(`${date}T00:00:00.000Z`);
+    const assignments = await db.editionAssignment.findMany({
+      where: { editionId, active: true, ...(scope.role === "CLASS_COORDINATOR" ? { classroomId: scope.classroomId } : scope.role === "COORDINATION" ? {} : { teamId: scope.teamId }) },
+      include: { volunteer: { select: { id: true, fullName: true, staffAttendance: { where: { editionId, date: day } } } }, team: { select: { name: true } }, classroom: { select: { name: true } } },
+      orderBy: { volunteer: { fullName: "asc" } },
+    });
+    const people = assignments.map((item) => ({
+      volunteerId: item.volunteer.id, name: item.volunteer.fullName, role: item.role, team: item.team?.name ?? null, classroom: item.classroom?.name ?? null,
+      status: item.volunteer.staffAttendance[0]?.status === "PRESENT" || item.volunteer.staffAttendance[0]?.status === "ABSENT" ? item.volunteer.staffAttendance[0].status : null,
+    }));
+    return { date, present: people.filter((person) => person.status === "PRESENT").length, unmarked: people.filter((person) => !person.status).length, people };
+  });
+
+  app.put("/api/v1/editions/:editionId/staff", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "staff:write", true);
+    if (!scope) return;
+    const body = readInput(marksSchema, request.body);
+    const date = dateWithin(scope.edition, body.date);
+    const day = new Date(`${date}T00:00:00.000Z`);
+    await db.$transaction(async (tx) => {
+      for (const mark of body.marks) {
+        if (!mark.volunteerId) throw new HttpError(400, "Informe a pessoa da equipe.");
+        const assignment = await tx.editionAssignment.findFirst({ where: { editionId, volunteerId: mark.volunteerId, active: true } });
+        const allowed = assignment && (scope.role === "COORDINATION" || (scope.role === "CLASS_COORDINATOR" && assignment.classroomId === scope.classroomId) || (scope.role !== "CLASS_COORDINATOR" && scope.teamId && assignment.teamId === scope.teamId));
+        if (!allowed || !assignment) throw new HttpError(403, "A pessoa indicada está fora da sua equipe.");
+        await tx.staffAttendance.upsert({
+          where: { editionId_volunteerId_date: { editionId, volunteerId: mark.volunteerId, date: day } },
+          create: { editionId, volunteerId: mark.volunteerId, date: day, status: mark.status, teamId: assignment.teamId, classroomId: assignment.classroomId, markedById: scope.actor.userId },
+          update: { status: mark.status, markedById: scope.actor.userId },
+        });
+        await tx.staffAttendanceChange.create({ data: { editionId, volunteerId: mark.volunteerId, date: day, status: mark.status, actorId: scope.actor.userId } });
+      }
+    });
+    return reply.code(204).send();
+  });
+
+  app.put("/api/v1/editions/:editionId/visitors", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "visitors:write", true);
+    if (!scope) return;
+    const body = readInput(visitorSchema, request.body);
+    const date = dateWithin(scope.edition, body.date);
+    await db.visitorDay.upsert({
+      where: { editionId_date: { editionId, date: new Date(`${date}T00:00:00.000Z`) } },
+      create: { editionId, date: new Date(`${date}T00:00:00.000Z`), count: body.count, recordedById: scope.actor.userId },
+      update: { count: body.count, recordedById: scope.actor.userId },
+    });
+    return reply.code(204).send();
+  });
+
+  app.get("/api/v1/editions/:editionId/kitchen", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "kitchen:read", false);
+    if (!scope) return;
+    const date = dateWithin(scope.edition, readInput(z.object({ date: isoDateSchema }).strict(), request.query).date);
+    const day = new Date(`${date}T00:00:00.000Z`);
+    const [calls, assignments, marks, visitors, menu] = await Promise.all([
+      callState(db, editionId, date),
+      db.editionAssignment.count({ where: { editionId, active: true } }),
+      db.staffAttendance.findMany({ where: { editionId, date: day }, select: { volunteerId: true, status: true } }),
+      db.visitorDay.findUnique({ where: { editionId_date: { editionId, date: day } }, select: { count: true } }),
+      db.dailyMenu.findUnique({ where: { editionId_date: { editionId, date: day } }, select: { breakfast: true, lunch: true, afternoonSnack: true } }),
+    ]);
+    const presentIds = new Set(calls.flatMap((call) => call.children.filter((child) => child.status === "PRESENT").map((child) => child.enrollmentId)));
+    const enrollments = presentIds.size ? await db.enrollment.findMany({
+      where: { id: { in: [...presentIds] } },
+      select: { id: true, classroom: { select: { name: true } }, child: { select: { id: true, fullName: true, restrictions: {
+        where: { removedAt: null, scope: { in: ["DIETARY", "FOOD_ALLERGY"] } },
+        select: { id: true, scope: true, notes: true, originalText: true, correctedText: true, termId: true, term: { select: { label: true } } },
+      } } } },
+    }) : [];
+    const view = kitchenView(enrollments.map((enrollment) => ({
+      id: enrollment.child.id, name: enrollment.child.fullName, classroom: enrollment.classroom?.name ?? "Sem turma", present: true,
+      restrictions: enrollment.child.restrictions.map((restriction) => ({
+        key: restriction.termId ? `term:${restriction.termId}` : `custom:${restriction.scope}:${(restriction.correctedText ?? restriction.originalText ?? "").toLocaleLowerCase("pt-BR")}`,
+        label: restriction.term?.label ?? restriction.correctedText ?? restriction.originalText ?? "Restrição",
+        notes: restriction.notes,
+      })),
+    })));
+    const staffPresent = new Set(marks.filter((mark) => mark.status === "PRESENT").map((mark) => mark.volunteerId)).size;
+    const staffUnmarked = assignments - marks.length;
+    const childrenPartial = calls.some((call) => !call.complete);
+    const staffPartial = staffUnmarked > 0;
+    const visitorCount = visitors?.count ?? null;
+    return {
+      date, edition: { name: scope.edition.name, year: scope.edition.year }, menu,
+      headcount: {
+        childrenPresent: calls.reduce((total, call) => total + call.present, 0),
+        childrenPartial, staffPresent, staffPartial, visitors: visitorCount,
+        consolidated: !childrenPartial && !staffPartial && visitorCount !== null ? calls.reduce((total, call) => total + call.present, 0) + staffPresent + visitorCount : null,
+      },
+      calls: calls.map(({ children: _children, events: _events, ...call }) => call),
+      restrictionSummary: view.summary, distinctChildrenWithRestrictions: view.distinctChildren,
+      classrooms: view.classrooms.map((classroom) => ({ name: classroom.name, cards: classroom.cards.map((card) => ({ name: card.name, restrictions: card.restrictions })) })),
+    };
+  });
+
+  app.put("/api/v1/editions/:editionId/menu", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "menu:write", true);
+    if (!scope) return;
+    const body = readInput(menuSchema.extend({ date: isoDateSchema }), request.body);
+    const date = dateWithin(scope.edition, body.date);
+    await db.dailyMenu.upsert({
+      where: { editionId_date: { editionId, date: new Date(`${date}T00:00:00.000Z`) } },
+      create: { editionId, date: new Date(`${date}T00:00:00.000Z`), breakfast: body.breakfast, lunch: body.lunch, afternoonSnack: body.afternoonSnack, updatedById: scope.actor.userId },
+      update: { breakfast: body.breakfast, lunch: body.lunch, afternoonSnack: body.afternoonSnack, updatedById: scope.actor.userId },
+    });
+    return reply.code(204).send();
+  });
+
+  app.get("/api/v1/editions/:editionId/close-preview", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "edition:close", false);
+    if (!scope) return;
+    return { warnings: await closeWarnings(db, scope) };
+  });
+
+  app.post("/api/v1/editions/:editionId/close", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "edition:close", true);
+    if (!scope) return;
+    if (scope.edition.status !== "ACTIVE") throw new HttpError(409, scope.edition.status === "CLOSED" ? "Esta edição já está encerrada e não pode ser reaberta." : "Ative a edição antes de encerrá-la.");
+    const body = readInput(closeEditionSchema, request.body);
+    const warnings = await closeWarnings(db, scope);
+    const closed = await db.edition.updateMany({ where: { id: editionId, status: "ACTIVE" }, data: { status: "CLOSED", closedAt: new Date(), closedById: scope.actor.userId, closeJustification: body.justification } });
+    if (!closed.count) throw new HttpError(409, "Esta edição já está encerrada e não pode ser reaberta.");
+    await db.auditLog.create({ data: { actorId: scope.actor.userId, editionId, action: "edition.closed" } });
+    return { closed: true, warnings };
+  });
+
+  void defaultOperationalDay;
+  void todayInSaoPaulo;
+  void ageOn;
+}
+
+async function closeWarnings(db: PrismaClient, scope: Scope) {
+  const warnings: string[] = [];
+  const [tasks, occurrences] = await Promise.all([
+    db.task.count({ where: { editionId: scope.edition.id, status: { in: ["PENDING_APPROVAL", "READY"] } } }),
+    db.occurrence.count({ where: { status: "OPEN", enrollment: { editionId: scope.edition.id } } }),
+  ]);
+  if (tasks) warnings.push(`${tasks} tarefa(s) ainda não concluída(s) ou cancelada(s).`);
+  if (occurrences) warnings.push(`${occurrences} ocorrência(s) em aberto.`);
+  const today = todayInSaoPaulo();
+  for (const date of eachDate(isoDate(scope.edition.startDate), isoDate(scope.edition.endDate))) {
+    if (date > today) continue;
+    const calls = await callState(db, scope.edition.id, date);
+    if (calls.some((call) => !call.complete)) warnings.push(`A chamada de ${date.split("-").reverse().join("/")} está incompleta.`);
+  }
+  return warnings;
+}
