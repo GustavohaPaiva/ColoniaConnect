@@ -1,4 +1,4 @@
-import { Briefcase, CalendarDays, ChartNoAxesCombined, ClipboardCheck, ClipboardList, Handshake, KeyRound, LayoutDashboard, ListChecks, ListTodo, ShieldAlert, Trees, Users, UsersRound, Utensils, Wallet, type LucideIcon } from "lucide-react";
+import { Briefcase, CalendarDays, ChartNoAxesCombined, ClipboardCheck, Handshake, KeyRound, LayoutDashboard, ListChecks, ListTodo, School, ShieldAlert, Trees, Users, UsersRound, Utensils, Wallet, type LucideIcon } from "lucide-react";
 import type { IdModulo } from "@/types/pagina";
 
 export const navegacaoPorPapel: Record<string, IdModulo[]> = {
@@ -11,7 +11,7 @@ export const navegacaoPorPapel: Record<string, IdModulo[]> = {
 };
 
 export const rotulosModulo: Record<IdModulo, string> = {
-  home: "Painel", children: "Crianças", enrollment: "Inscrições", attendance: "Chamada", kitchen: "Cozinha",
+  home: "Painel", children: "Crianças", enrollment: "Turmas", attendance: "Chamada", kitchen: "Cozinha",
   occurrences: "Ocorrências", schedule: "Cronograma", tasks: "Tarefas", finance: "Financeiro", sponsors: "Patrocinadores",
   people: "Equipe", reports: "Relatórios", password: "Senha",
 };
@@ -19,7 +19,7 @@ export const rotulosModulo: Record<IdModulo, string> = {
 export const descricoesModulo: Record<IdModulo, string> = {
   home: "Uma visão do dia para cuidar de quem faz parte da colônia.",
   children: "Consulte os cadastros permanentes e registre matrículas na edição selecionada. A confirmação da participação acontece depois.",
-  enrollment: "Organize as turmas, acompanhe as vagas e gerencie a lista de espera.",
+  enrollment: "Visualize e acompanhe as turmas da Colônia de Férias e a situação das matrículas em cada edição.",
   attendance: "Registre as presenças e acompanhe a participação de cada turma.",
   kitchen: "Tudo para planejar as refeições e cuidar das necessidades alimentares.",
   occurrences: "Registre acontecimentos e acompanhe os cuidados de cada criança.",
@@ -32,7 +32,7 @@ export const descricoesModulo: Record<IdModulo, string> = {
   password: "A sessão atual será encerrada depois da troca.",
 };
 
-export const iconesModulo = { home: LayoutDashboard, children: Users, enrollment: ClipboardList, attendance: ClipboardCheck, kitchen: Utensils, occurrences: ShieldAlert, schedule: CalendarDays, tasks: ListTodo, finance: Wallet, sponsors: Handshake, people: UsersRound, reports: ChartNoAxesCombined, password: KeyRound };
+export const iconesModulo = { home: LayoutDashboard, children: Users, enrollment: School, attendance: ClipboardCheck, kitchen: Utensils, occurrences: ShieldAlert, schedule: CalendarDays, tasks: ListTodo, finance: Wallet, sponsors: Handshake, people: UsersRound, reports: ChartNoAxesCombined, password: KeyRound };
 
 export type GrupoNavegacao = {
   id: "colonia" | "operacao" | "gestao";

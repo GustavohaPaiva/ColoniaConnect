@@ -26,7 +26,6 @@ export const optionalPhoneSchema = z.preprocess(
 ).transform((value) => value ?? null);
 export const personNameSchema = z.string().trim().min(5, "Informe o nome completo.").max(160)
   .refine((value) => value.split(/\s+/).length >= 2, "Informe o nome e o sobrenome.");
-export const optionalNameSchema = z.string().trim().max(160).optional().transform((value) => value ? value : null);
 
 export const roleLabels: Record<string, string> = {
   COORDINATION: "Coordenação geral",
@@ -109,8 +108,6 @@ export const childInputSchema = z.object({
   existingChildId: z.uuid().optional(),
   fullName: personNameSchema,
   birthDate: isoDateSchema,
-  fatherName: optionalNameSchema,
-  motherName: optionalNameSchema,
   address: childAddressSchema.optional(),
   neuro: neuroInputSchema.optional(),
   guardian: z.object({
@@ -124,8 +121,6 @@ export const childInputSchema = z.object({
 export const childPreviewSchema = z.object({
   fullName: personNameSchema,
   birthDate: isoDateSchema,
-  fatherName: optionalNameSchema,
-  motherName: optionalNameSchema,
   guardianNames: z.array(personNameSchema).max(6).default([]),
 }).strict();
 

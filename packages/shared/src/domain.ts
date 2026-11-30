@@ -111,17 +111,17 @@ export function normalizeName(value: string): string {
 }
 
 export function duplicateReasons(
-  input: { fullName: string; birthDate: string; fatherName?: string | null; motherName?: string | null; guardianNames: string[] },
-  existing: { fullName: string; birthDate: string; fatherName?: string | null; motherName?: string | null; guardianNames: string[] },
+  input: { fullName: string; birthDate: string; guardianNames: string[] },
+  existing: { fullName: string; birthDate: string; guardianNames: string[] },
 ): string[] {
   const reasons: string[] = [];
   if (normalizeName(input.fullName) === normalizeName(existing.fullName) && input.birthDate === existing.birthDate) {
     reasons.push("O nome completo e a data de nascimento coincidem.");
   }
-  const family = [input.fatherName, input.motherName, ...input.guardianNames].flatMap((name) => name ? [normalizeName(name)] : []);
-  const otherFamily = [existing.fatherName, existing.motherName, ...existing.guardianNames].flatMap((name) => name ? [normalizeName(name)] : []);
-  if (family.some((name) => name.length > 0 && otherFamily.includes(name))) {
-    reasons.push("Há um nome de pai, mãe ou responsável em comum.");
+  const guardians = input.guardianNames.map(normalizeName).filter((name) => name.length > 0);
+  const otherGuardians = existing.guardianNames.map(normalizeName);
+  if (guardians.some((name) => otherGuardians.includes(name))) {
+    reasons.push("Há um responsável em comum.");
   }
   return reasons;
 }

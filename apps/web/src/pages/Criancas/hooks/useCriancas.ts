@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { CLASSROOM_BANDS, type ViewerEdition } from "@colonia/shared";
 import { useRecurso } from "@/hooks/useRecurso";
+import { caminhoPublicado } from "@/lib/caminho";
 import { ErroApi } from "@/services/api";
 import { listarCadastro, listarCriancas, listarTurmasCriancas, obterCrianca } from "../criancas.api";
+import { enderecoFicha, identificadorValido, lerEnderecoFicha } from "../criancas.endereco";
 import { LIMITE_PAGINA } from "../criancas.rotulos";
 import { filtrosIniciais, type CartaoCrianca, type CriancaResumo, type FiltrosCriancas, type SituacaoCartao } from "../criancas.types";
 
@@ -66,7 +68,7 @@ export function useCriancas(edicao: ViewerEdition) {
   const [assinaturaCursor, setAssinaturaCursor] = useState("");
   const [paginaLocal, setPaginaLocal] = useState(0);
   const [aviso, setAviso] = useState("");
-  const [selecionada, setSelecionada] = useState("");
+  const [selecionada, setSelecionada] = useState(() => lerEnderecoFicha(window.location.pathname, window.location.search).criancaId);
   const [modalAberto, setModalAberto] = useState(false);
   const assinatura = JSON.stringify({ edicao: edicao.id, q: buscaEstavel.trim().replace(/\s+/g, " "), ...filtros });
   const cursor = assinaturaCursor === assinatura ? historico[indice] : undefined;
@@ -81,7 +83,11 @@ export function useCriancas(edicao: ViewerEdition) {
   }, [chaveServidor]);
 
   const turmas = useRecurso(() => coordenacao ? listarTurmasCriancas(edicao.id) : Promise.resolve([]), [edicao.id, coordenacao]);
-  const detalhe = useRecurso(() => selecionada ? obterCrianca(edicao.id, selecionada) : Promise.resolve(null), [edicao.id, selecionada]);
+  const detalhe = useRecurso(() => {
+    if (!selecionada) return Promise.resolve(null);
+    if (!identificadorValido(selecionada)) return Promise.reject(new ErroApi(404, "Criança não encontrada nesta edição."));
+    return obterCrianca(edicao.id, selecionada);
+  }, [edicao.id, selecionada]);
   const totalGeralConsulta = useRecurso(async () => {
     if (!coordenacao) return null;
     const pagina = await listarCadastro(edicao.id, filtrosIniciais);
@@ -94,6 +100,12 @@ export function useCriancas(edicao: ViewerEdition) {
     setPaginaLocal((atual) => atual === 0 ? atual : 0);
     setAssinaturaCursor((atual) => atual === assinatura ? atual : assinatura);
   }, [assinatura]);
+
+  useEffect(() => {
+    const aoNavegar = () => setSelecionada(lerEnderecoFicha(window.location.pathname, window.location.search).criancaId);
+    window.addEventListener("popstate", aoNavegar);
+    return () => window.removeEventListener("popstate", aoNavegar);
+  }, []);
 
   useEffect(() => {
     if (!cursor || consulta.erro !== "Confira os dados informados.") return;
@@ -183,8 +195,19 @@ export function useCriancas(edicao: ViewerEdition) {
     aviso,
     definirAviso: setAviso,
     selecionada,
-    abrirFicha: (id: string) => { setSelecionada(id); setModalAberto(false); },
-    fecharFicha: () => setSelecionada(""),
+    abrirFicha: (id: string) => {
+      setSelecionada(id);
+      setModalAberto(false);
+      const destino = caminhoPublicado(enderecoFicha(id, edicao.id));
+      if (`${window.location.pathname}${window.location.search}` !== destino) {
+        window.history.pushState({ modulo: "children", ficha: true }, "", destino);
+      }
+    },
+    fecharFicha: () => {
+      setSelecionada("");
+      if (window.history.state?.ficha) window.history.back();
+      else window.history.pushState({ modulo: "children" }, "", caminhoPublicado("/"));
+    },
     detalhe,
     modalAberto,
     abrirModal: () => { setModalAberto(true); setSelecionada(""); },

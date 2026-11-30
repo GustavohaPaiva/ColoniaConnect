@@ -20,6 +20,15 @@ function dateWithin(edition: Scope["edition"], date: string) {
   return date;
 }
 
+function enrollmentTotals(rows: ReadonlyArray<{ status: string; _count: number }>) {
+  const total = (status: string) => rows.find((item) => item.status === status)?._count ?? 0;
+  return {
+    confirmed: total("CONFIRMED"),
+    reserved: total("RESERVED"),
+    waitlisted: total("WAITLISTED"),
+  };
+}
+
 async function callState(db: PrismaClient, editionId: string, date: string, classroomId?: string) {
   const classrooms = await db.classroom.findMany({
     where: { editionId, ...(classroomId ? { id: classroomId } : {}) },
@@ -108,10 +117,52 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
     const counts = await db.enrollment.groupBy({ by: ["classroomId", "status"], where: { editionId, classroomId: { in: rows.map((row) => row.id) } }, _count: true });
     return rows.map((row) => ({
       ...row,
-      confirmed: counts.find((item) => item.classroomId === row.id && item.status === "CONFIRMED")?._count ?? 0,
-      reserved: counts.find((item) => item.classroomId === row.id && item.status === "RESERVED")?._count ?? 0,
-      waitlisted: counts.find((item) => item.classroomId === row.id && item.status === "WAITLISTED")?._count ?? 0,
+      ...enrollmentTotals(counts.filter((item) => item.classroomId === row.id)),
     }));
+  });
+
+  app.get("/api/v1/editions/:editionId/classrooms/:classroomId", async (request, reply) => {
+    const params = readInput(callParams, request.params);
+    const scope = await access.requireEdition(request, reply, params.editionId, "classrooms:read", false);
+    if (!scope) return;
+    if (scope.role === "CLASS_COORDINATOR" && scope.classroomId !== params.classroomId) {
+      return reply.code(403).send({ message: "Acesso indisponível." });
+    }
+    const classroom = await db.classroom.findFirst({
+      where: { id: params.classroomId, editionId: params.editionId },
+      select: { id: true, name: true, ageGroup: true, capacity: true, minAge: true, maxAge: true },
+    });
+    if (!classroom) return reply.code(404).send({ message: "Turma não encontrada." });
+    const reference = isoDate(scope.edition.ageReferenceDate);
+    const [counts, enrollments, staff] = await Promise.all([
+      db.enrollment.groupBy({ by: ["status"], where: { editionId: params.editionId, classroomId: classroom.id }, _count: true }),
+      db.enrollment.findMany({
+        where: { editionId: params.editionId, classroomId: classroom.id },
+        orderBy: [{ child: { fullName: "asc" } }, { id: "asc" }],
+        take: 501,
+        select: { id: true, status: true, registeredAt: true, child: { select: { id: true, fullName: true, birthDate: true } } },
+      }),
+      db.editionAssignment.findMany({
+        where: { editionId: params.editionId, classroomId: classroom.id, active: true },
+        orderBy: { volunteer: { fullName: "asc" } },
+        select: { volunteerId: true, role: true, volunteer: { select: { fullName: true } } },
+      }),
+    ]);
+    const children = enrollments.slice(0, 500);
+    return {
+      ...classroom,
+      ...enrollmentTotals(counts),
+      children: children.map((row) => ({
+        enrollmentId: row.id,
+        childId: row.child.id,
+        fullName: row.child.fullName,
+        age: ageOn(isoDate(row.child.birthDate), reference),
+        status: row.status,
+        registeredAt: row.registeredAt,
+      })),
+      childrenTruncated: enrollments.length > 500,
+      staff: staff.map((row) => ({ volunteerId: row.volunteerId, name: row.volunteer.fullName, role: row.role })),
+    };
   });
 
   app.get("/api/v1/editions/:editionId/enrollments", async (request, reply) => {

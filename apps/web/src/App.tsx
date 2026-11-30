@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { changePasswordSchema, defaultOperationalDay, loginSchema, type Viewer } from "@colonia/shared";
+import { changePasswordSchema, defaultOperationalDay, loginSchema, type Viewer, type ViewerEdition } from "@colonia/shared";
 import { LayoutPrincipal } from "@/components/layout/LayoutPrincipal";
+import { caminhoInterno, caminhoPublicado } from "@/lib/caminho";
 import { mensagemDeErro } from "@/lib/erros";
 import { navegacaoPorPapel } from "@/lib/navegacao";
+import { lerEnderecoFicha } from "@/pages/Criancas/criancas.endereco";
+import { lerEnderecoTurma } from "@/pages/Inscricoes/inscricoes.endereco";
 import { Chamada } from "@/pages/Chamada/Chamada";
 import { Cozinha } from "@/pages/Cozinha/Cozinha";
 import { Criancas } from "@/pages/Criancas/Criancas";
@@ -20,6 +23,28 @@ import { obterSessao, requisitar } from "@/services/api";
 import type { NotaInterna } from "@/types/notificacao";
 import type { IdModulo, PropriedadesPagina } from "@/types/pagina";
 
+type ContextoEndereco = { modulo: IdModulo; edicaoId: string; profundo: boolean };
+
+function contextoDoEndereco(caminho: string, consulta: string): ContextoEndereco {
+  const ficha = lerEnderecoFicha(caminho, consulta);
+  if (ficha.criancaId) return { modulo: "children", edicaoId: ficha.edicaoId, profundo: true };
+  const turma = lerEnderecoTurma(caminho, consulta);
+  if (turma.turmaId) return { modulo: "enrollment", edicaoId: turma.edicaoId, profundo: true };
+  return { modulo: "home", edicaoId: "", profundo: false };
+}
+
+function edicaoParaAbrir(edicoes: ViewerEdition[], contexto: ContextoEndereco) {
+  if (!contexto.profundo) return edicoes.find((item) => item.id === contexto.edicaoId) ?? edicoes[0];
+  const podeVer = (item: ViewerEdition) => (navegacaoPorPapel[item.role] ?? []).includes(contexto.modulo);
+  return edicoes.find((item) => item.id === contexto.edicaoId && podeVer(item)) ?? edicoes.find(podeVer) ?? edicoes[0];
+}
+
+function mensagemSemAcesso(modulo: IdModulo) {
+  if (modulo === "children") return "Você não tem acesso a esta ficha.";
+  if (modulo === "enrollment") return "Você não tem acesso a esta turma.";
+  return "Você não tem acesso a esta página.";
+}
+
 const paginas: Record<string, (props: PropriedadesPagina) => ReactNode> = {
   home: Painel, children: Criancas, enrollment: Inscricoes, attendance: Chamada,
   kitchen: Cozinha, occurrences: Ocorrencias, schedule: Cronograma, tasks: Tarefas,
@@ -36,27 +61,73 @@ export function App() {
   const [senha, setSenha] = useState("");
   const [senhaAtual, setSenhaAtual] = useState("");
   const [novaSenha, setNovaSenha] = useState("");
-  const [modulo, setModulo] = useState<IdModulo>("home");
-  const [edicaoId, setEdicaoId] = useState("");
+  const contextoInicial = contextoDoEndereco(window.location.pathname, window.location.search);
+  const [modulo, setModulo] = useState<IdModulo>(contextoInicial.profundo ? contextoInicial.modulo : "home");
+  const [edicaoId, setEdicaoId] = useState(contextoInicial.edicaoId);
   const [dia, setDia] = useState("");
   const [menuAberto, setMenuAberto] = useState(false);
   const [recolhida, setRecolhida] = useState(false);
   const [exibirNotas, setExibirNotas] = useState(false);
   const [notas, setNotas] = useState<NotaInterna[]>([]);
   const envioAtual = useRef(false);
+  const usuarioRef = useRef(usuarioAtual);
+  usuarioRef.current = usuarioAtual;
 
   useEffect(() => {
-    obterSessao().then((valor) => { setUsuarioAtual(valor); if (valor?.editions[0]) escolherEdicao(valor.editions[0].id, valor); })
-      .catch((motivo) => setErro(mensagemDeErro(motivo))).finally(() => setCarregando(false));
+    obterSessao().then((valor) => {
+      setUsuarioAtual(valor);
+      if (!valor?.editions[0]) return;
+      const contexto = contextoDoEndereco(window.location.pathname, window.location.search);
+      const preferida = edicaoParaAbrir(valor.editions, contexto);
+      if (preferida) escolherEdicao(preferida.id, valor, contexto.profundo ? contexto.modulo : "home");
+    }).catch((motivo) => setErro(mensagemDeErro(motivo))).finally(() => setCarregando(false));
   }, []);
 
-  function escolherEdicao(id: string, origem = usuarioAtual) {
+  useEffect(() => {
+    const aoNavegar = () => {
+      const usuario = usuarioRef.current;
+      if (!usuario) return;
+      const contexto = contextoDoEndereco(window.location.pathname, window.location.search);
+      if (!contexto.profundo) return;
+      const destino = edicaoParaAbrir(usuario.editions, contexto);
+      if (!destino || !(navegacaoPorPapel[destino.role] ?? []).includes(contexto.modulo)) {
+        setErro(mensagemSemAcesso(contexto.modulo));
+        window.history.replaceState({ modulo: "home" }, "", caminhoPublicado("/"));
+        setModulo("home");
+        return;
+      }
+      setEdicaoId(destino.id);
+      setModulo(contexto.modulo);
+    };
+    window.addEventListener("popstate", aoNavegar);
+    return () => window.removeEventListener("popstate", aoNavegar);
+  }, []);
+
+  function escolherEdicao(id: string, origem = usuarioAtual, moduloPreferido?: IdModulo) {
     const edicaoEscolhida = origem?.editions.find((item) => item.id === id) ?? origem?.editions[0];
     if (!edicaoEscolhida) return;
     setEdicaoId(edicaoEscolhida.id);
     setDia(defaultOperationalDay(edicaoEscolhida.startDate, edicaoEscolhida.endDate));
     const permitidos = navegacaoPorPapel[edicaoEscolhida.role] ?? ["home"];
-    setModulo(permitidos.includes(modulo) ? modulo : "home");
+    const contexto = contextoDoEndereco(window.location.pathname, window.location.search);
+    if (contexto.profundo && !permitidos.includes(contexto.modulo)) {
+      setErro(mensagemSemAcesso(contexto.modulo));
+      window.history.replaceState({ modulo: "home" }, "", caminhoPublicado("/"));
+      setModulo("home");
+      return;
+    }
+    const pedido = moduloPreferido ?? modulo;
+    setModulo(permitidos.includes(pedido) ? pedido : "home");
+  }
+
+  function escolherModulo(proximo: IdModulo) {
+    setModulo(proximo);
+    const caminho = caminhoInterno(window.location.pathname);
+    const foraDaFicha = proximo !== "children" && caminho.startsWith("/criancas/");
+    const foraDaTurma = proximo !== "enrollment" && caminho.startsWith("/turmas/");
+    if (foraDaFicha || foraDaTurma) {
+      window.history.pushState({ modulo: proximo }, "", caminhoPublicado("/"));
+    }
   }
 
   async function atualizarUsuario() {
@@ -78,7 +149,11 @@ export function App() {
       void resposta;
       const valor = await atualizarUsuario();
       setMenuAberto(false);
-      if (valor?.editions[0]) escolherEdicao(valor.editions[0].id, valor);
+      if (valor?.editions[0]) {
+        const contexto = contextoDoEndereco(window.location.pathname, window.location.search);
+        const preferida = edicaoParaAbrir(valor.editions, contexto);
+        if (preferida) escolherEdicao(preferida.id, valor, contexto.profundo ? contexto.modulo : "home");
+      }
     } catch (motivo) { setErro(mensagemDeErro(motivo)); } finally { envioAtual.current = false; setOcupado(false); }
   }
 
@@ -154,7 +229,7 @@ export function App() {
     aoAlternarRecolhimento={() => setRecolhida((valor) => !valor)}
     aoAbrirMenu={() => setMenuAberto(true)}
     aoFecharMenu={() => setMenuAberto(false)}
-    aoEscolherModulo={setModulo}
+    aoEscolherModulo={escolherModulo}
     aoAlternarNotas={() => setExibirNotas(!exibirNotas)}
     aoMarcarNota={(id) => { requisitar(`/notifications/${id}/read`, { method: "POST", body: {} }).then(() => setNotas(notas.map((item) => item.id === id ? { ...item, readAt: new Date().toISOString() } : item))); }}
     aoEscolherEdicao={escolherEdicao}

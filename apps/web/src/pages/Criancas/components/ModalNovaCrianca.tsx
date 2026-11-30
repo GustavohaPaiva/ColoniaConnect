@@ -175,7 +175,6 @@ export function ModalNovaCrianca({
   >([]);
   const [criancaExistenteId, setCriancaExistenteId] = useState("");
   const [confirmouNova, setConfirmouNova] = useState(false);
-  const [descartar, setDescartar] = useState(false);
   const [matriculaId, setMatriculaId] = useState("");
   const turma = previsao(formulario.birthDate, edicao.ageReferenceDate);
   const sujo =
@@ -276,7 +275,6 @@ export function ModalNovaCrianca({
 
   function pedirFechar() {
     if (enviando) return;
-    if (sujo) setDescartar(true);
     else aoFechar();
   }
   fecharRef.current = pedirFechar;
@@ -404,8 +402,6 @@ export function ModalNovaCrianca({
       existingChildId: criancaExistenteId || undefined,
       fullName: formulario.fullName,
       birthDate: formulario.birthDate,
-      fatherName: "",
-      motherName: "",
       ...perfil,
       guardian: {
         fullName: formulario.guardianName,
@@ -463,8 +459,6 @@ export function ModalNovaCrianca({
           const previa = await conferirDuplicidade(edicao.id, {
             fullName: analisado.data.fullName,
             birthDate: analisado.data.birthDate,
-            fatherName: analisado.data.fatherName,
-            motherName: analisado.data.motherName,
             guardianNames: [analisado.data.guardian.fullName],
           });
           if (previa.matches.length) {
@@ -479,8 +473,6 @@ export function ModalNovaCrianca({
           existingChildId: analisado.data.existingChildId,
           fullName: analisado.data.fullName,
           birthDate: analisado.data.birthDate,
-          fatherName: "",
-          motherName: "",
           address: {
             street: formulario.street,
             neighborhood: formulario.neighborhood,
@@ -572,7 +564,7 @@ export function ModalNovaCrianca({
           onSubmit={salvar}
           noValidate
         >
-          <header className="relative overflow-hidden border-b border-[#d7e6f5] bg-[linear-gradient(120deg,#eef6fd,#ffffff_72%)] px-5 py-5 sm:px-6">
+          <header className="relative h-40 overflow-hidden border-b border-[#d7e6f5] bg-[linear-gradient(120deg,#eef6fd,#ffffff_72%)] px-5 py-5 sm:px-6">
             <span
               aria-hidden
               className="pointer-events-none absolute -top-10 -right-6 size-28 rounded-full bg-[#d7ebfc]"
@@ -586,13 +578,6 @@ export function ModalNovaCrianca({
             >
               Realizar nova matrícula
             </h2>
-            <p
-              id={descricaoId}
-              className="relative mt-1 max-w-2xl text-sm leading-relaxed text-[#5d738c]"
-            >
-              A matrícula entra na edição {edicao.year} aguardando confirmação.
-              A participação só é confirmada depois.
-            </p>
           </header>
           <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
             <Secao
@@ -1032,35 +1017,17 @@ export function ModalNovaCrianca({
               </div>
             ) : null}
           </div>
-          {descartar ? (
-            <div className="grid gap-3 border-t border-[#ead7a4] bg-[#fbf6ea] px-5 py-4 sm:px-6">
-              <p className="text-sm text-[#6d5a28]">
-                Há alterações que ainda não foram salvas.
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setDescartar(false)}
-                >
-                  Continuar editando
-                </Button>
-                <Button type="button" variant="danger" onClick={aoFechar}>
-                  Descartar
-                </Button>
-              </div>
-            </div>
-          ) : null}
-          <footer className="flex flex-col-reverse gap-2 border-t border-[#e8eef5] bg-white px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+          <footer className="flex flex-col-reverse w-full gap-2 border-t border-[#e8eef5] bg-white px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
             <Button
               type="button"
               variant="outline"
+              className="w-full"
               onClick={pedirFechar}
               disabled={enviando}
             >
               Cancelar
             </Button>
-            <Button type="submit" loading={enviando}>
+            <Button type="submit" className="w-full" loading={enviando}>
               Salvar matrícula
             </Button>
           </footer>

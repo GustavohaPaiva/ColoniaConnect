@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { Aviso } from "@/components/ui/Aviso";
 import { EstadoConsulta } from "@/components/ui/EstadoConsulta";
 import { Vazio } from "@/components/ui/Vazio";
@@ -19,11 +19,37 @@ export function Criancas({ edicao, edicoes = [], aoEscolherEdicao }: Propriedade
 function TelaCriancas({ edicao, edicoes = [], aoEscolherEdicao }: Pick<PropriedadesPagina, "edicao" | "edicoes" | "aoEscolherEdicao">) {
   const tela = useCriancas(edicao);
   const botaoNova = useRef<HTMLButtonElement>(null);
+  const fichaAnterior = useRef(tela.selecionada);
   const podeCadastrar = tela.coordenacao && !edicao.readOnly;
+
+  useEffect(() => {
+    const anterior = fichaAnterior.current;
+    if (anterior && !tela.selecionada) {
+      window.setTimeout(() => document.querySelector<HTMLElement>(`a[data-crianca="${anterior}"]`)?.focus(), 0);
+    }
+    fichaAnterior.current = tela.selecionada;
+  }, [tela.selecionada]);
 
   function fecharModal() {
     tela.fecharModal();
     botaoNova.current?.focus();
+  }
+
+  if (tela.selecionada) {
+    return (
+      <FichaCrianca
+        edicao={edicao}
+        detalhe={tela.detalhe.dados}
+        carregando={tela.detalhe.carregando}
+        erro={tela.detalhe.erro}
+        podeEditar={podeCadastrar}
+        aoVoltar={tela.fecharFicha}
+        aoAtualizar={() => {
+          tela.detalhe.recarregar();
+          tela.recarregar();
+        }}
+      />
+    );
   }
 
   return (
@@ -55,8 +81,8 @@ function TelaCriancas({ edicao, edicoes = [], aoEscolherEdicao }: Pick<Proprieda
       {tela.aviso ? <Aviso>{tela.aviso}</Aviso> : null}
       <EstadoConsulta erro={tela.erro} carregando={tela.carregando && tela.itens.length === 0} rotulo="Carregando crianças…">
         {tela.itens.length ? (
-          <ul className={cn("grid gap-4 md:grid-cols-2 xl:grid-cols-3", tela.carregando && "opacity-60")} aria-busy={tela.carregando}>
-            {tela.itens.map((crianca) => <li key={crianca.childId}><CartaoCrianca crianca={crianca} aoAbrir={tela.abrirFicha} /></li>)}
+          <ul className={cn("grid items-stretch gap-3 md:grid-cols-2 xl:grid-cols-3", tela.carregando && "opacity-60")} aria-busy={tela.carregando}>
+            {tela.itens.map((crianca) => <li key={crianca.childId}><CartaoCrianca crianca={crianca} edicaoId={edicao.id} aoAbrir={tela.abrirFicha} /></li>)}
           </ul>
         ) : <Vazio>{tela.filtrosAtivos ? "Nenhuma criança encontrada com esses filtros." : tela.coordenacao ? "Nenhuma criança cadastrada." : "Nenhuma criança na sua turma."}</Vazio>}
       </EstadoConsulta>
@@ -68,15 +94,6 @@ function TelaCriancas({ edicao, edicoes = [], aoEscolherEdicao }: Pick<Proprieda
             <Button type="button" variant="outline" disabled={!tela.temProxima || tela.carregando} onClick={tela.aoProxima}>Próxima</Button>
           </div>
         </nav>
-      ) : null}
-      {tela.selecionada ? (
-        <FichaCrianca
-          edicao={edicao}
-          detalhe={tela.detalhe.dados}
-          carregando={tela.detalhe.carregando}
-          erro={tela.detalhe.erro}
-          aoFechar={tela.fecharFicha}
-        />
       ) : null}
       {tela.modalAberto && podeCadastrar ? (
         <ModalNovaCrianca

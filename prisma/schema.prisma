@@ -250,8 +250,6 @@ model Child {
   id              String             @id @default(uuid()) @db.Uuid
   fullName        String             @map("full_name")
   birthDate       DateTime           @map("birth_date") @db.Date
-  fatherName      String?            @map("father_name")
-  motherName      String?            @map("mother_name")
   street          String?
   neighborhood    String?
   streetNumber    String?            @map("street_number")

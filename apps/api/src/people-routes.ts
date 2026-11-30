@@ -203,7 +203,7 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
     if (!scope) return;
     const input = readInput(childPreviewSchema, request.body);
     const birthDate = new Date(`${input.birthDate}T00:00:00.000Z`);
-    const previewSelect = { id: true, fullName: true, birthDate: true, fatherName: true, motherName: true, guardians: { select: { guardian: { select: { fullName: true } } } } } as const;
+    const previewSelect = { id: true, fullName: true, birthDate: true, guardians: { select: { guardian: { select: { fullName: true } } } } } as const;
     const exact = await db.child.findMany({
       where: { birthDate, fullName: { equals: input.fullName, mode: "insensitive" } },
       take: 10,
@@ -253,7 +253,7 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
           : await tx.child.create({
             data: {
               fullName: input.fullName, birthDate: new Date(`${input.birthDate}T00:00:00.000Z`),
-              fatherName: input.fatherName, motherName: input.motherName, ...profileData(input, "create"),
+              ...profileData(input, "create"),
             },
           });
         if (await tx.enrollment.findUnique({ where: { editionId_childId: { editionId, childId: child.id } }, select: { id: true } })) {
@@ -298,7 +298,7 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
     });
     if (!child) return reply.code(404).send({ message: "Criança não encontrada nesta edição." });
     return {
-      id: child.id, fullName: child.fullName, birthDate: isoDate(child.birthDate), fatherName: child.fatherName, motherName: child.motherName,
+      id: child.id, fullName: child.fullName, birthDate: isoDate(child.birthDate),
       age: ageOn(isoDate(child.birthDate), isoDate(scope.edition.ageReferenceDate)),
       address: { street: child.street, neighborhood: child.neighborhood, number: child.streetNumber },
       neuroatypical: child.neuroatypical,
@@ -318,10 +318,11 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
     const scope = await access.requireEdition(request, reply, editionId, "children:write", true);
     if (!scope) return;
     const body = readInput(z.object({
-      fullName: personNameSchema.optional(), fatherName: z.string().trim().max(160).nullable().optional(), motherName: z.string().trim().max(160).nullable().optional(),
+      fullName: personNameSchema.optional(),
       address: childAddressSchema.optional(),
       neuro: neuroInputSchema.optional(),
       guardian: z.object({
+        id: z.uuid().optional(),
         fullName: personNameSchema,
         relationship: z.string().trim().min(2).max(40),
         phone: z.string(),
@@ -341,10 +342,29 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
     if (body.guardian) body.guardian.phone = phoneDigits(body.guardian.phone) ?? "";
     await db.$transaction(async (tx) => {
       const profile = profileData(body, "update");
-      if (body.fullName || body.fatherName !== undefined || body.motherName !== undefined || Object.keys(profile).length) {
-        await tx.child.update({ where: { id: childId }, data: { fullName: body.fullName, fatherName: body.fatherName ?? undefined, motherName: body.motherName ?? undefined, ...profile } });
+      const endereco = body.address
+        ? { street: body.address.street ?? null, neighborhood: body.address.neighborhood ?? null, streetNumber: body.address.number ?? null }
+        : {};
+      if (body.fullName || Object.keys(profile).length || body.address) {
+        await tx.child.update({ where: { id: childId }, data: { fullName: body.fullName, ...profile, ...endereco } });
       }
-      if (body.guardian?.phone) await linkGuardian(tx, childId, { fullName: body.guardian.fullName, relationship: body.guardian.relationship, phone: body.guardian.phone, secondaryPhone });
+      if (body.guardian?.id) {
+        const vinculo = await tx.childGuardian.findUnique({
+          where: { childId_guardianId: { childId, guardianId: body.guardian.id } },
+          select: { guardianId: true },
+        });
+        if (!vinculo) throw new HttpError(404, "Responsável não encontrado nesta ficha.");
+        await tx.guardian.update({
+          where: { id: body.guardian.id },
+          data: { fullName: body.guardian.fullName, phone: body.guardian.phone, secondaryPhone },
+        });
+        await tx.childGuardian.update({
+          where: { childId_guardianId: { childId, guardianId: body.guardian.id } },
+          data: { relationship: body.guardian.relationship },
+        });
+      } else if (body.guardian?.phone) {
+        await linkGuardian(tx, childId, { fullName: body.guardian.fullName, relationship: body.guardian.relationship, phone: body.guardian.phone, secondaryPhone });
+      }
       for (const medication of body.medications ?? []) {
         const data = { name: medication.name, dose: medication.dose, period: medication.period, schedule: medication.schedule, instructions: medication.instructions };
         if (medication.removed && medication.id) await tx.medication.updateMany({ where: { id: medication.id, childId }, data: { removedAt: new Date() } });

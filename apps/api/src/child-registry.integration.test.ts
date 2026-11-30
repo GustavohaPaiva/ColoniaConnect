@@ -81,7 +81,7 @@ beforeAll(async () => {
   ] });
   ctx.enroll = async (cookie, editionId, fullName, birthDate, existingChildId) => {
     const response = await ctx.post(`editions/${editionId}/children`, {
-      existingChildId, fullName, birthDate, fatherName: "Pai Secreto Silva", motherName: "Mae Secreta Silva",
+      existingChildId, fullName, birthDate,
       guardian: { fullName: "Helena Responsavel Silva", relationship: "mãe", phone: ctx.phone },
     }, cookie);
     expect(response.statusCode, response.body).toBe(201);
@@ -122,7 +122,7 @@ it("registry keeps one permanent child across editions without sensitive data or
   const currentOnly = await ctx.enroll(ctx.coord, ctx.editionA, `Diana Ferreira${ctx.suffix} Gomes`, "2021-01-16");
   const currentEnrollment = await ctx.db.enrollment.findFirstOrThrow({ where: { childId: currentOnly } });
   expect((await ctx.post(`editions/${ctx.editionA}/enrollments/${currentEnrollment.id}/confirm`, {}, ctx.coord)).statusCode).toBe(204);
-  const orphan = await ctx.db.child.create({ data: { fullName: `Orfa Sem${ctx.suffix} Matricula`, birthDate: new Date("2018-01-16T00:00:00.000Z"), fatherName: "Pai Oculto Silva" } });
+  const orphan = await ctx.db.child.create({ data: { fullName: `Orfa Sem${ctx.suffix} Matricula`, birthDate: new Date("2018-01-16T00:00:00.000Z") } });
   await ctx.db.medication.create({ data: { childId: ana, name: `SEGREDO-${ctx.suffix}`, dose: "1 ml", period: "5 dias", schedule: "12h", instructions: "Conforme o responsável" } });
 
   const before = await ctx.db.enrollment.count({ where: { editionId: ctx.editionA } });
@@ -141,7 +141,7 @@ it("registry keeps one permanent child across editions without sensitive data or
   expect(byId.get(currentOnly)).toMatchObject({ enrollment: { status: "CONFIRMED" }, hasPriorConfirmedParticipation: false, hasPriorEnrollment: false });
   expect(byId.get(orphan.id)).toMatchObject({ enrollment: null, firstRegisteredAt: null, hasPriorEnrollment: false });
   const serialized = JSON.stringify(page);
-  for (const secret of [`SEGREDO-${ctx.suffix}`, ctx.phone, "Pai Secreto", "Mae Secreta", "Helena Responsavel", "medications", "guardians", "description"]) {
+  for (const secret of [`SEGREDO-${ctx.suffix}`, ctx.phone, "Helena Responsavel", "medications", "guardians", "description"]) {
     expect(serialized).not.toContain(secret);
   }
 

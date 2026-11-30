@@ -42,6 +42,10 @@ integration("session recovery, edition isolation, and concurrent confirmation of
       { editionId: edition.id, volunteerId: coordinator.volunteerId, role: "COORDINATION" },
       { editionId: edition.id, volunteerId: classroomLead.volunteerId, role: "CLASS_COORDINATOR", classroomId: classroom.id },
     ] });
+    const watched = await db.child.create({ data: { fullName: "Lia da Sala", birthDate: new Date("2019-01-01T00:00:00.000Z") } });
+    await db.enrollment.create({ data: { editionId: edition.id, childId: watched.id, classroomId: classroom.id, status: "WAITLISTED" } });
+    const monitor = await db.volunteer.create({ data: { fullName: "Monitor da Sala" } });
+    await db.editionAssignment.create({ data: { editionId: edition.id, volunteerId: monitor.id, role: "MONITOR", classroomId: classroom.id } });
 
     const post = (path: string, payload: object, cookie = "", requestOrigin = origin) => app.inject({
       method: "POST", url: `/api/v1/${path}`, headers: { origin: requestOrigin, cookie }, payload,
@@ -69,6 +73,19 @@ integration("session recovery, edition isolation, and concurrent confirmation of
       expect.objectContaining({ id: classroom.id }), expect.objectContaining({ id: sameEditionClassroom.id }),
     ]));
     expect((await get(`editions/${otherEdition.id}/classrooms`, session)).statusCode).toBe(403);
+    const detail = `editions/${edition.id}/classrooms/${classroom.id}`;
+    const room = (await get(detail, session)).json();
+    expect(room).toEqual(expect.objectContaining({ id: classroom.id, confirmed: 0, reserved: 0, waitlisted: 1, childrenTruncated: false }));
+    expect(room.children).toEqual([expect.objectContaining({ fullName: "Lia da Sala", age: 8, status: "WAITLISTED" })]);
+    expect(room.staff).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: "Monitor da Sala", role: "MONITOR" }),
+      expect.objectContaining({ name: "Coordenador da turma", role: "CLASS_COORDINATOR" }),
+    ]));
+    expect((await get(detail, classroomSession)).json().children).toEqual(room.children);
+    expect((await get(`editions/${edition.id}/classrooms/${sameEditionClassroom.id}`, classroomSession)).statusCode).toBe(403);
+    expect((await get(`editions/${edition.id}/classrooms/${randomUUID()}`, classroomSession)).statusCode).toBe(403);
+    expect((await get(`editions/${edition.id}/classrooms/${randomUUID()}`, session)).statusCode).toBe(404);
+    expect((await get(`editions/${otherEdition.id}/classrooms/${otherClassroom.id}`, session)).statusCode).toBe(403);
     const confirm = (id: string, cookie: string) =>
       post(`editions/${edition.id}/enrollments/${id}/confirm`, { classroomId: classroom.id }, cookie);
     expect((await confirm(first.id, classroomSession)).statusCode).toBe(403);

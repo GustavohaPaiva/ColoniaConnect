@@ -16,8 +16,6 @@ export type InscricaoCrianca = {
   existingChildId?: string;
   fullName: string;
   birthDate: string;
-  fatherName: string | null;
-  motherName: string | null;
   address?: { street: string; neighborhood: string; number: string };
   neuro?: { neuroatypical: boolean; condition: string | null; notes: string | null };
   guardian: { fullName: string; relationship: string; phone: string; secondaryPhone?: string };
@@ -26,8 +24,6 @@ export type InscricaoCrianca = {
 export type PreviaCrianca = {
   fullName: string;
   birthDate: string;
-  fatherName: string | null;
-  motherName: string | null;
   guardianNames: string[];
 };
 
@@ -36,18 +32,18 @@ export type TurmaCrianca = { id: string; name: string; ageGroup: string };
 export type TermoRestricao = { id: string; label: string; scope: "DIETARY" | "FOOD_ALLERGY" | "OTHER_ALLERGY" };
 
 export type CuidadosCrianca = {
-  address?: { street: string; neighborhood: string; number: string };
+  fullName?: string;
+  address?: { street: string | null; neighborhood: string | null; number: string | null };
   neuro?: { neuroatypical: boolean; condition: string | null; notes: string | null };
-  medications?: Array<{ name: string; dose: string; period: string; schedule: string; instructions: string }>;
-  restrictions?: Array<{ scope: TermoRestricao["scope"]; termId: string | null; originalText: string | null; notes: string | null }>;
+  guardian?: { id?: string; fullName: string; relationship: string; phone: string; secondaryPhone?: string | null };
+  medications?: Array<{ id?: string; name: string; dose: string; period: string; schedule: string; instructions: string; removed?: boolean }>;
+  restrictions?: Array<{ id?: string; scope: TermoRestricao["scope"]; termId: string | null; originalText: string | null; notes: string | null; removed?: boolean }>;
 };
 
 export type CriancaDetalhe = {
   id: string;
   fullName: string;
   birthDate: string;
-  fatherName: string | null;
-  motherName: string | null;
   age: number;
   address?: { street: string | null; neighborhood: string | null; number: string | null };
   neuroatypical?: boolean | null;
@@ -55,7 +51,7 @@ export type CriancaDetalhe = {
   neuroNotes?: string | null;
   guardians: Array<{ id: string; fullName: string; relationship: string; phone: string; secondaryPhone?: string | null }>;
   medications: Array<{ id: string; name: string; dose: string; period: string; schedule: string; instructions: string }>;
-  restrictions: Array<{ id: string; label: string; notes: string | null }>;
+  restrictions: Array<{ id: string; label: string; notes: string | null; scope?: TermoRestricao["scope"]; termId?: string | null; originalText?: string | null }>;
   history: Array<{
     edition: { id: string; name: string; year: number };
     classroom: string | null;

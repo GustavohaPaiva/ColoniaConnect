@@ -59,7 +59,10 @@ test("duplicate warning does not treat different children with the same birthday
   expect(duplicateReasons(
     { fullName: "Ana Souza", birthDate: "2018-05-02", guardianNames: ["Maria Souza"] },
     { fullName: "Ana Souza", birthDate: "2018-05-02", guardianNames: ["Maria Souza"] },
-  )).toHaveLength(2);
+  )).toEqual([
+    "O nome completo e a data de nascimento coincidem.",
+    "Há um responsável em comum.",
+  ]);
   expect(duplicateReasons(
     { fullName: "Bruno Lima", birthDate: "2018-05-02", guardianNames: [] },
     { fullName: "Ana Souza", birthDate: "2018-05-02", guardianNames: [] },

@@ -1,8 +1,13 @@
 import type { EnrollmentPage } from "@colonia/shared";
 import { requisitar } from "@/services/api";
+import type { DetalheTurma, TurmaInscricao } from "./inscricoes.types";
 
 export function listarTurmasInscricao(edicaoId: string) {
-  return requisitar<Array<Record<string, number | string>>>(`/editions/${edicaoId}/classrooms`);
+  return requisitar<TurmaInscricao[]>(`/editions/${edicaoId}/classrooms`);
+}
+
+export function obterTurma(edicaoId: string, turmaId: string) {
+  return requisitar<DetalheTurma>(`/editions/${edicaoId}/classrooms/${turmaId}`);
 }
 
 export function listarInscricoes(edicaoId: string) {
