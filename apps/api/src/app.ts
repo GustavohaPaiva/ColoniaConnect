@@ -40,7 +40,15 @@ export async function createApp(db: PrismaClient, origin: string, options?: { au
   });
 
   const cookieName = secure ? "__Host-colonia_session" : "colonia_session";
-  const cookieOptions = { httpOnly: true, secure, sameSite: "lax", path: "/" } as const;
+  const crossSite = process.env.CROSS_SITE_COOKIE === "true";
+  if (crossSite && !secure) throw new Error("CROSS_SITE_COOKIE exige uma origem HTTPS.");
+  const cookieOptions = {
+    httpOnly: true,
+    secure,
+    sameSite: crossSite ? "none" : "lax",
+    partitioned: crossSite,
+    path: "/",
+  } as const;
   const dummyHash = await hashPassword(newToken());
   const authLimit = { rateLimit: { max: options?.authMax ?? 8, timeWindow: "1 minute" } };
   const access = createAccess(db, cookieName);
@@ -48,11 +56,29 @@ export async function createApp(db: PrismaClient, origin: string, options?: { au
   app.addHook("onRequest", async (request, reply) => {
     reply.header("Cache-Control", "no-store");
     reply.header("X-Content-Type-Options", "nosniff");
-    if (request.method === "POST" &&
+    if (crossSite) {
+      reply.header("Vary", "Origin");
+      if (request.headers.origin === origin) {
+        reply.header("Access-Control-Allow-Origin", origin);
+        reply.header("Access-Control-Allow-Credentials", "true");
+      }
+    }
+    if (!["GET", "HEAD", "OPTIONS"].includes(request.method) &&
         (request.headers.origin !== origin || request.headers["content-type"]?.split(";")[0] !== "application/json")) {
       return reply.code(403).send({ message: "Origem ou formato inválido." });
     }
   });
+
+  if (crossSite) {
+    app.options("/api/v1/*", async (request, reply) => {
+      if (request.headers.origin !== origin) return reply.code(403).send();
+      return reply
+        .header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE")
+        .header("Access-Control-Allow-Headers", "Content-Type, Idempotency-Key")
+        .code(204)
+        .send();
+    });
+  }
 
   function requestTokenHash(request: FastifyRequest) {
     const token = request.cookies[cookieName];
