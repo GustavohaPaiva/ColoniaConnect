@@ -1,5 +1,11 @@
 import type { Viewer } from "@colonia/shared";
 
+const origemApi = import.meta.env.VITE_API_ORIGIN || "";
+
+function buscarApi(caminho: string, opcoes?: RequestInit) {
+  return fetch(`${origemApi}/api/v1${caminho}`, { ...opcoes, credentials: "include" });
+}
+
 export class ErroApi extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -7,7 +13,7 @@ export class ErroApi extends Error {
 }
 
 export async function requisitar<T>(caminho: string, opcoes: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
-  const resposta = await fetch(`/api/v1${caminho}`, {
+  const resposta = await buscarApi(caminho, {
     method: opcoes.method ?? (opcoes.body === undefined ? "GET" : "POST"),
     headers: { ...(opcoes.body === undefined ? {} : { "content-type": "application/json" }), ...opcoes.headers },
     body: opcoes.body === undefined ? undefined : JSON.stringify(opcoes.body),
@@ -20,7 +26,7 @@ export async function requisitar<T>(caminho: string, opcoes: { method?: string; 
 }
 
 export async function baixar(caminho: string, nomeArquivo: string) {
-  const resposta = await fetch(`/api/v1${caminho}`);
+  const resposta = await buscarApi(caminho);
   if (!resposta.ok) {
     const dados = await resposta.json().catch(() => ({ message: "Não foi possível exportar." }));
     throw new ErroApi(resposta.status, dados.message ?? "Não foi possível exportar.");
@@ -34,7 +40,7 @@ export async function baixar(caminho: string, nomeArquivo: string) {
 }
 
 export async function obterSessao(): Promise<Viewer | null> {
-  const resposta = await fetch("/api/v1/auth/me");
+  const resposta = await buscarApi("/auth/me");
   if (resposta.status === 401) return null;
   if (!resposta.ok) throw new Error("Não foi possível conectar ao servidor.");
   return resposta.json();
