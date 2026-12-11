@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { changePasswordSchema, defaultOperationalDay, loginSchema, type Viewer, type ViewerEdition } from "@colonia/shared";
+import { changePasswordSchema, defaultOperationalDay, loginSchema, selectOperationalDay, type Viewer, type ViewerEdition } from "@colonia/shared";
 import { LayoutPrincipal } from "@/components/layout/LayoutPrincipal";
 import { caminhoInterno, caminhoPublicado } from "@/lib/caminho";
 import { mensagemDeErro } from "@/lib/erros";
 import { navegacaoPorPapel } from "@/lib/navegacao";
 import { lerEnderecoFicha } from "@/pages/Criancas/criancas.endereco";
+import { lerEnderecoEdicao } from "@/pages/Edicoes/edicoes.endereco";
 import { lerEnderecoTurma } from "@/pages/Inscricoes/inscricoes.endereco";
+import { lerEnderecoFicha as lerEnderecoVoluntario } from "@/pages/Voluntarios/voluntarios.endereco";
 import { Chamada } from "@/pages/Chamada/Chamada";
 import { Cozinha } from "@/pages/Cozinha/Cozinha";
 import { Criancas } from "@/pages/Criancas/Criancas";
 import { Cronograma } from "@/pages/Cronograma/Cronograma";
-import { Equipe } from "@/pages/Equipe/Equipe";
+import { Edicoes } from "@/pages/Edicoes/Edicoes";
+import { Voluntarios } from "@/pages/Voluntarios/Voluntarios";
 import { Financeiro } from "@/pages/Financeiro/Financeiro";
 import { Inscricoes } from "@/pages/Inscricoes/Inscricoes";
 import { Ocorrencias } from "@/pages/Ocorrencias/Ocorrencias";
@@ -25,11 +28,20 @@ import type { IdModulo, PropriedadesPagina } from "@/types/pagina";
 
 type ContextoEndereco = { modulo: IdModulo; edicaoId: string; profundo: boolean };
 
+function diaOperacional(edicao: ViewerEdition) {
+  if (edicao.operatingDays.length > 0) return selectOperationalDay(edicao.operatingDays);
+  return defaultOperationalDay(edicao.startDate, edicao.endDate);
+}
+
 function contextoDoEndereco(caminho: string, consulta: string): ContextoEndereco {
   const ficha = lerEnderecoFicha(caminho, consulta);
   if (ficha.criancaId) return { modulo: "children", edicaoId: ficha.edicaoId, profundo: true };
   const turma = lerEnderecoTurma(caminho, consulta);
   if (turma.turmaId) return { modulo: "enrollment", edicaoId: turma.edicaoId, profundo: true };
+  const voluntario = lerEnderecoVoluntario(caminho, consulta);
+  if (voluntario.voluntarioId) return { modulo: "people", edicaoId: voluntario.edicaoId, profundo: true };
+  const gestao = lerEnderecoEdicao(caminho, consulta);
+  if (gestao.edicaoFichaId) return { modulo: "editControl", edicaoId: gestao.edicaoId || gestao.edicaoFichaId, profundo: true };
   return { modulo: "home", edicaoId: "", profundo: false };
 }
 
@@ -42,13 +54,16 @@ function edicaoParaAbrir(edicoes: ViewerEdition[], contexto: ContextoEndereco) {
 function mensagemSemAcesso(modulo: IdModulo) {
   if (modulo === "children") return "Você não tem acesso a esta ficha.";
   if (modulo === "enrollment") return "Você não tem acesso a esta turma.";
+  if (modulo === "people") return "Você não tem acesso a esta ficha.";
+  if (modulo === "editControl") return "Você não tem acesso a esta edição.";
   return "Você não tem acesso a esta página.";
 }
 
 const paginas: Record<string, (props: PropriedadesPagina) => ReactNode> = {
   home: Painel, children: Criancas, enrollment: Inscricoes, attendance: Chamada,
   kitchen: Cozinha, occurrences: Ocorrencias, schedule: Cronograma, tasks: Tarefas,
-  finance: Financeiro, sponsors: Patrocinadores, people: Equipe, reports: Relatorios,
+  finance: Financeiro, sponsors: Patrocinadores, people: Voluntarios, reports: Relatorios,
+  editControl: Edicoes,
 };
 
 export function App() {
@@ -107,7 +122,7 @@ export function App() {
     const edicaoEscolhida = origem?.editions.find((item) => item.id === id) ?? origem?.editions[0];
     if (!edicaoEscolhida) return;
     setEdicaoId(edicaoEscolhida.id);
-    setDia(defaultOperationalDay(edicaoEscolhida.startDate, edicaoEscolhida.endDate));
+    setDia(diaOperacional(edicaoEscolhida));
     const permitidos = navegacaoPorPapel[edicaoEscolhida.role] ?? ["home"];
     const contexto = contextoDoEndereco(window.location.pathname, window.location.search);
     if (contexto.profundo && !permitidos.includes(contexto.modulo)) {
@@ -125,7 +140,9 @@ export function App() {
     const caminho = caminhoInterno(window.location.pathname);
     const foraDaFicha = proximo !== "children" && caminho.startsWith("/criancas/");
     const foraDaTurma = proximo !== "enrollment" && caminho.startsWith("/turmas/");
-    if (foraDaFicha || foraDaTurma) {
+    const foraDoVoluntario = proximo !== "people" && caminho.startsWith("/voluntarios/");
+    const foraDaEdicao = proximo !== "editControl" && caminho.startsWith("/edicoes/");
+    if (foraDaFicha || foraDaTurma || foraDoVoluntario || foraDaEdicao) {
       window.history.pushState({ modulo: proximo }, "", caminhoPublicado("/"));
     }
   }
@@ -234,6 +251,6 @@ export function App() {
     aoMarcarNota={(id) => { requisitar(`/notifications/${id}/read`, { method: "POST", body: {} }).then(() => setNotas(notas.map((item) => item.id === id ? { ...item, readAt: new Date().toISOString() } : item))); }}
     aoEscolherEdicao={escolherEdicao}
   >
-    {edicao ? <Pagina edicao={edicao} dia={dia} definirDia={setDia} edicoes={usuarioAtual.editions} aoEscolherEdicao={escolherEdicao} /> : <p className="text-muted-foreground">Sua conta ainda não está vinculada a uma edição.</p>}
+    {edicao ? <Pagina edicao={edicao} dia={dia} definirDia={setDia} edicoes={usuarioAtual.editions} aoEscolherEdicao={escolherEdicao} aoAtualizarSessao={atualizarUsuario} /> : <p className="text-muted-foreground">Sua conta ainda não está vinculada a uma edição.</p>}
   </LayoutPrincipal>;
 }

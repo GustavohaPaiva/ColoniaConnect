@@ -110,6 +110,18 @@ export function normalizeName(value: string): string {
   return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
 }
 
+export function volunteerDuplicateReasons(
+  input: { fullName: string; phone: string | null },
+  existing: { fullName: string; phone: string | null },
+): string[] {
+  const sameName = normalizeName(input.fullName).length > 0 && normalizeName(input.fullName) === normalizeName(existing.fullName);
+  const samePhone = Boolean(input.phone && existing.phone && input.phone === existing.phone);
+  if (sameName && samePhone) return ["O nome completo e o telefone coincidem."];
+  if (sameName) return ["O nome completo coincide."];
+  if (samePhone) return ["O telefone coincide."];
+  return [];
+}
+
 export function duplicateReasons(
   input: { fullName: string; birthDate: string; guardianNames: string[] },
   existing: { fullName: string; birthDate: string; guardianNames: string[] },
@@ -252,4 +264,34 @@ export function defaultOperationalDay(startDate: string, endDate: string, today 
   if (today < startDate) return startDate;
   if (today > endDate) return endDate;
   return today;
+}
+
+/** Sábado (6) ou domingo (0) em calendário UTC, sem deslocamento de fuso. */
+export function isWeekendDate(value: string) {
+  const parsed = parseIsoDate(value);
+  if (!parsed) return false;
+  const weekday = utcDate(parsed).getUTCDay();
+  return weekday === 0 || weekday === 6;
+}
+
+export function dateYear(value: string) {
+  const parsed = parseIsoDate(value);
+  if (!parsed) return null;
+  return Number(parsed.slice(0, 4));
+}
+
+export function sortedUniqueDates(values: readonly string[]) {
+  return [...new Set(values.filter((value) => parseIsoDate(value)))].sort();
+}
+
+export function selectOperationalDay(days: readonly string[], today = todayInSaoPaulo()) {
+  const ordered = sortedUniqueDates(days);
+  if (!ordered.length) return "";
+  if (ordered.includes(today)) return today;
+  return ordered.find((day) => day > today) ?? ordered[ordered.length - 1]!;
+}
+
+export function defaultAgeReferenceDate(year: number) {
+  if (year === REFERENCE_EDITION_YEAR) return REFERENCE_EDITION_AGE_DATE;
+  return `${year}-01-09`;
 }

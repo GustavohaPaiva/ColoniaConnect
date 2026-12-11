@@ -118,5 +118,27 @@ export function createAccess(db: PrismaClient, cookieName: string) {
     return current;
   }
 
-  return { actor, loadScope, requireEdition, requireCoordination, tokenHashFrom };
+  /** Coordenação geral com vínculo ativo em qualquer edição pode gerir o catálogo de edições. */
+  async function requireEditionCatalog(request: FastifyRequest, reply: FastifyReply, editionId: string, write: boolean) {
+    const current = await requireCoordination(request, reply);
+    if (!current) return null;
+    const edition = await db.edition.findUnique({ where: { id: editionId } });
+    if (!edition) {
+      reply.code(404).send({ message: "Edição não encontrada." });
+      return null;
+    }
+    if (write && edition.status === "CLOSED") {
+      deny(reply, "closed");
+      return null;
+    }
+    return {
+      actor: current,
+      role: "COORDINATION" as const,
+      teamId: null,
+      classroomId: null,
+      edition,
+    } satisfies Scope;
+  }
+
+  return { actor, loadScope, requireEdition, requireCoordination, requireEditionCatalog, tokenHashFrom };
 }

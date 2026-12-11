@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
-  activitySchema, audiencesOverlap, canCancelTask, executesTask, fromCents, isoDate, isoDateSchema, ledgerBalance,
+  activitySchema, activityUpdateSchema, audiencesOverlap, canCancelTask, executesTask, fromCents, isoDate, isoDateSchema, ledgerBalance,
   ageOn, ledgerSchema, occurrenceSchema, purchaseSchema, scheduleDecision, sponsorSchema, taskSchema, taskStartsPending,
   todayInSaoPaulo, toCents, type ActivityView,
 } from "@colonia/shared";
@@ -21,15 +21,81 @@ function assertOccurred(date: string) {
   if (date > todayInSaoPaulo()) throw new HttpError(400, "Informe uma data já ocorrida. Esta versão não lança previsões.");
 }
 
-async function activityViews(db: PrismaClient, editionId: string, date: string): Promise<ActivityView[]> {
+type ActivityRecord = {
+  view: ActivityView;
+  endTime: string | null;
+  notes: string | null;
+};
+
+function storedEnd(value: string | null | undefined) {
+  return value ? value : null;
+}
+
+function storedNotes(value: string | null | undefined) {
+  const notes = value?.trim();
+  return notes ? notes : null;
+}
+
+async function assertEditionDate(db: PrismaClient, editionId: string, date: string, edition: { startDate: Date; endDate: Date }) {
+  const operating = await db.editionOperatingDay.findMany({ where: { editionId }, select: { date: true } });
+  if (operating.length > 0) {
+    const allowed = new Set(operating.map((row) => isoDate(row.date)));
+    if (!allowed.has(date)) throw new HttpError(400, "A data precisa ser um dos dias de funcionamento da edição.");
+    return;
+  }
+  if (date < isoDate(edition.startDate) || date > isoDate(edition.endDate)) throw new HttpError(400, "A data precisa estar dentro do período da edição.");
+}
+
+function assertScheduleWriter(scope: Scope) {
+  if (scope.role !== "COORDINATION") throw new HttpError(403, "Acesso indisponível.");
+}
+
+async function activityRecords(db: PrismaClient, editionId: string, date: string): Promise<ActivityRecord[]> {
   const rows = await db.activity.findMany({
     where: { editionId, date: new Date(`${date}T00:00:00.000Z`) },
     include: { classrooms: { select: { classroomId: true } } },
   });
   return rows.map((row) => ({
-    id: row.id, origin: row.origin, date, startTime: row.startTime, endTime: row.endTime, wholeEdition: row.wholeEdition,
-    teamId: row.teamId, classroomIds: row.classrooms.map((item) => item.classroomId), title: row.title, createdById: row.createdById,
+    endTime: row.endTime,
+    notes: row.notes,
+    view: {
+      id: row.id, origin: row.origin, date, startTime: row.startTime, endTime: row.endTime ?? row.startTime, wholeEdition: row.wholeEdition,
+      teamId: row.teamId, classroomIds: row.classrooms.map((item) => item.classroomId), title: row.title, createdById: row.createdById,
+    },
   }));
+}
+
+function activityViews(records: ActivityRecord[]) {
+  return records.map((record) => record.view);
+}
+
+function ordenarProgramacao(records: ActivityRecord[]) {
+  return records.slice().sort((left, right) =>
+    left.view.startTime.localeCompare(right.view.startTime)
+    || (left.endTime ?? "99:99").localeCompare(right.endTime ?? "99:99")
+    || left.view.title.localeCompare(right.view.title, "pt-BR")
+    || left.view.id.localeCompare(right.view.id));
+}
+
+function publicarAtividade(record: ActivityRecord) {
+  return { ...record.view, endTime: record.endTime, notes: record.notes };
+}
+
+function podeVerAtividade(scope: Scope, item: ActivityView) {
+  return scope.role === "COORDINATION" || item.wholeEdition || Boolean(scope.classroomId && item.classroomIds.includes(scope.classroomId)) || Boolean(scope.teamId && item.teamId === scope.teamId) || item.origin === "GENERAL";
+}
+
+async function notifySchedule(db: PrismaClient, editionId: string, activity: { title: string; startTime: string; endTime: string | null }, decision: ReturnType<typeof scheduleDecision>, actorId: string) {
+  const faixa = activity.endTime ? `${activity.startTime}–${activity.endTime}` : activity.startTime;
+  for (const local of decision.overshadowed) {
+    await notifyUsers(db, editionId, [local.createdById], { kind: "schedule.conflict", title: "A programação geral prevaleceu", body: `${activity.title} (${faixa}) prevalece sobre ${local.title} (${local.startTime}–${local.endTime}). Realoque a atividade local. Os horários locais não foram alterados.` });
+  }
+  for (const local of decision.localSignals) {
+    await notifyUsers(db, editionId, [local.createdById, actorId], { kind: "schedule.signal", title: "Atividades locais no mesmo horário", body: `${activity.title} e ${local.title} usam o mesmo público ou recurso. Não há precedência automática entre elas.` });
+  }
+  if (decision.generalSignals.length) {
+    await notifyUsers(db, editionId, [actorId], { kind: "schedule.signal", title: "Programações gerais sobrepostas", body: "Há outra programação geral no mesmo horário e público. Nada foi apagado." });
+  }
 }
 
 export function registerWork(app: FastifyInstance, db: PrismaClient, access: Access) {
@@ -111,58 +177,87 @@ export function registerWork(app: FastifyInstance, db: PrismaClient, access: Acc
     const scope = await access.requireEdition(request, reply, editionId, "schedule:read", false);
     if (!scope) return;
     const date = readInput(z.object({ date: isoDateSchema }).strict(), request.query).date;
-    const views = await activityViews(db, editionId, date);
-    const visible = views.filter((item) => scope.role === "COORDINATION" || item.wholeEdition || (scope.classroomId && item.classroomIds.includes(scope.classroomId)) || (scope.teamId && item.teamId === scope.teamId) || item.origin === "GENERAL");
+    const visible = ordenarProgramacao((await activityRecords(db, editionId, date)).filter((item) => podeVerAtividade(scope, item.view)));
     const conflicts = await db.scheduleConflict.findMany({ where: { editionId, localActivity: { createdById: scope.role === "COORDINATION" ? undefined : scope.actor.userId } }, include: { generalActivity: true, localActivity: true } });
-    return { activities: visible, conflicts: conflicts.map((conflict) => ({ general: { title: conflict.generalActivity.title, startTime: conflict.generalActivity.startTime, endTime: conflict.generalActivity.endTime }, local: { title: conflict.localActivity.title, startTime: conflict.localActivity.startTime, endTime: conflict.localActivity.endTime } })) };
+    return { activities: visible.map(publicarAtividade), conflicts: conflicts.map((conflict) => ({ general: { title: conflict.generalActivity.title, startTime: conflict.generalActivity.startTime, endTime: conflict.generalActivity.endTime }, local: { title: conflict.localActivity.title, startTime: conflict.localActivity.startTime, endTime: conflict.localActivity.endTime } })) };
   });
 
   app.post("/api/v1/editions/:editionId/activities", async (request, reply) => {
     const { editionId } = readInput(editionParams, request.params);
     const scope = await access.requireEdition(request, reply, editionId, "schedule:write", true);
     if (!scope) return;
+    assertScheduleWriter(scope);
     const input = readInput(activitySchema, request.body);
-    if (input.date < isoDate(scope.edition.startDate) || input.date > isoDate(scope.edition.endDate)) throw new HttpError(400, "A data precisa estar dentro do período da edição.");
-    let origin: "GENERAL" | "LOCAL" = "LOCAL";
-    let classroomIds = input.classroomIds ?? [];
-    let teamId: string | null = null;
-    let wholeEdition = Boolean(input.wholeEdition);
-    if (scope.role === "COORDINATION") {
-      origin = "GENERAL";
-      if (!wholeEdition && !classroomIds.length) throw new HttpError(400, "Escolha uma ou mais turmas, ou toda a colônia.");
-    } else if (scope.role === "CLASS_COORDINATOR") {
-      if (wholeEdition || classroomIds.some((id) => id !== scope.classroomId)) throw new HttpError(403, "A turma só pode lançar atividades da própria sala.");
-      classroomIds = [scope.classroomId ?? ""];
-      wholeEdition = false;
-    } else {
-      if (wholeEdition || classroomIds.length || !scope.teamId) throw new HttpError(403, "A equipe só pode lançar atividades do próprio setor.");
-      teamId = scope.teamId;
-      classroomIds = [];
-    }
+    await assertEditionDate(db, editionId, input.date, scope.edition);
+    const classroomIds = input.classroomIds ?? [];
+    const wholeEdition = Boolean(input.wholeEdition);
+    if (!wholeEdition && !classroomIds.length) throw new HttpError(400, "Escolha uma ou mais turmas, ou toda a colônia.");
     if (classroomIds.length && await db.classroom.count({ where: { editionId, id: { in: classroomIds } } }) !== classroomIds.length) throw new HttpError(400, "Há uma turma fora desta edição.");
-    const incoming: ActivityView = { id: "new", origin, date: input.date, startTime: input.startTime, endTime: input.endTime, wholeEdition, teamId, classroomIds, title: input.title, createdById: scope.actor.userId };
-    const decision = scheduleDecision(await activityViews(db, editionId, input.date), incoming);
+    const endTime = storedEnd(input.endTime);
+    const notes = storedNotes(input.notes);
+    const incoming: ActivityView = { id: "new", origin: "GENERAL", date: input.date, startTime: input.startTime, endTime: endTime ?? input.startTime, wholeEdition, teamId: null, classroomIds, title: input.title, createdById: scope.actor.userId };
+    const decision = scheduleDecision(activityViews(await activityRecords(db, editionId, input.date)), incoming);
     if (decision.type === "blocked") {
       const detail = decision.conflicts.map((item) => `${item.title} (${item.startTime}–${item.endTime})`).join("; ");
       throw new HttpError(409, `A programação geral tem prioridade neste horário: ${detail}. Escolha outro horário.`);
     }
     const created = await db.$transaction(async (tx) => {
-      const activity = await tx.activity.create({ data: { editionId, title: input.title, date: new Date(`${input.date}T00:00:00.000Z`), startTime: input.startTime, endTime: input.endTime, origin, teamId, wholeEdition, notes: input.notes, createdById: scope.actor.userId, classrooms: { create: classroomIds.map((classroomId) => ({ classroomId, editionId })) } } });
+      const activity = await tx.activity.create({ data: { editionId, title: input.title, date: new Date(`${input.date}T00:00:00.000Z`), startTime: input.startTime, endTime, origin: "GENERAL", teamId: null, wholeEdition, notes, createdById: scope.actor.userId, classrooms: { create: classroomIds.map((classroomId) => ({ classroomId, editionId })) } } });
       for (const local of decision.overshadowed) {
         await tx.scheduleConflict.create({ data: { editionId, generalActivityId: activity.id, localActivityId: local.id } });
       }
       return activity;
     });
-    for (const local of decision.overshadowed) {
-      await notifyUsers(db, editionId, [local.createdById], { kind: "schedule.conflict", title: "A programação geral prevaleceu", body: `${created.title} (${created.startTime}–${created.endTime}) prevalece sobre ${local.title} (${local.startTime}–${local.endTime}). Realoque a atividade local. Os horários locais não foram alterados.` });
-    }
-    for (const local of decision.localSignals) {
-      await notifyUsers(db, editionId, [local.createdById, scope.actor.userId], { kind: "schedule.signal", title: "Atividades locais no mesmo horário", body: `${created.title} e ${local.title} usam o mesmo público ou recurso. Não há precedência automática entre elas.` });
-    }
-    if (decision.generalSignals.length) {
-      await notifyUsers(db, editionId, [scope.actor.userId], { kind: "schedule.signal", title: "Programações gerais sobrepostas", body: "Há outra programação geral no mesmo horário e público. Nada foi apagado." });
-    }
+    await notifySchedule(db, editionId, created, decision, scope.actor.userId);
     return reply.code(201).send({ id: created.id, signals: decision.localSignals.length + decision.generalSignals.length, overshadowed: decision.overshadowed.length });
+  });
+
+  app.patch("/api/v1/editions/:editionId/activities/:activityId", async (request, reply) => {
+    const params = readInput(z.object({ editionId: z.uuid(), activityId: z.uuid() }), request.params);
+    const scope = await access.requireEdition(request, reply, params.editionId, "schedule:write", true);
+    if (!scope) return;
+    assertScheduleWriter(scope);
+    const input = readInput(activityUpdateSchema, request.body);
+    await assertEditionDate(db, params.editionId, input.date, scope.edition);
+    const current = await db.activity.findFirst({ where: { id: params.activityId, editionId: params.editionId }, include: { classrooms: { select: { classroomId: true } } } });
+    if (!current) return reply.code(404).send({ message: "Atividade não encontrada." });
+    const endTime = storedEnd(input.endTime);
+    const notes = storedNotes(input.notes);
+    const incoming: ActivityView = {
+      id: current.id, origin: current.origin, date: input.date, startTime: input.startTime, endTime: endTime ?? input.startTime,
+      wholeEdition: current.wholeEdition, teamId: current.teamId, classroomIds: current.classrooms.map((item) => item.classroomId),
+      title: input.title, createdById: current.createdById,
+    };
+    const others = activityViews(await activityRecords(db, params.editionId, input.date)).filter((item) => item.id !== current.id);
+    const decision = scheduleDecision(others, incoming);
+    if (decision.type === "blocked") {
+      const detail = decision.conflicts.map((item) => `${item.title} (${item.startTime}–${item.endTime})`).join("; ");
+      throw new HttpError(409, `A programação geral tem prioridade neste horário: ${detail}. Escolha outro horário.`);
+    }
+    const updated = await db.$transaction(async (tx) => {
+      await tx.scheduleConflict.deleteMany({ where: { editionId: params.editionId, OR: [{ generalActivityId: current.id }, { localActivityId: current.id }] } });
+      const activity = await tx.activity.update({ where: { id: current.id }, data: { title: input.title, date: new Date(`${input.date}T00:00:00.000Z`), startTime: input.startTime, endTime, notes } });
+      for (const local of decision.overshadowed) {
+        await tx.scheduleConflict.create({ data: { editionId: params.editionId, generalActivityId: activity.id, localActivityId: local.id } });
+      }
+      return activity;
+    });
+    await notifySchedule(db, params.editionId, updated, decision, scope.actor.userId);
+    return reply.code(204).send();
+  });
+
+  app.delete("/api/v1/editions/:editionId/activities/:activityId", async (request, reply) => {
+    const params = readInput(z.object({ editionId: z.uuid(), activityId: z.uuid() }), request.params);
+    const scope = await access.requireEdition(request, reply, params.editionId, "schedule:write", true);
+    if (!scope) return;
+    assertScheduleWriter(scope);
+    const current = await db.activity.findFirst({ where: { id: params.activityId, editionId: params.editionId }, select: { id: true } });
+    if (!current) return reply.code(404).send({ message: "Atividade não encontrada." });
+    await db.$transaction(async (tx) => {
+      await tx.scheduleConflict.deleteMany({ where: { editionId: params.editionId, OR: [{ generalActivityId: current.id }, { localActivityId: current.id }] } });
+      await tx.activity.delete({ where: { id: current.id } });
+    });
+    return reply.code(204).send();
   });
 
   app.get("/api/v1/editions/:editionId/tasks", async (request, reply) => {

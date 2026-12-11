@@ -1,6 +1,6 @@
 import { z } from "zod";
 export * from "./domain.js";
-import { CLASSROOM_BANDS, parseIsoDate } from "./domain.js";
+import { CLASSROOM_BANDS, parseIsoDate, todayInSaoPaulo } from "./domain.js";
 
 export const usernameSchema = z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,64}$/,
   "O usuário deve ter de 3 a 64 caracteres, sem acento, usando letras, números, ponto, hífen ou sublinhado.");
@@ -52,6 +52,7 @@ export type ViewerEdition = {
   ageReferenceDate: string;
   startDate: string;
   endDate: string;
+  operatingDays: string[];
 };
 
 export type Viewer = {
@@ -79,6 +80,16 @@ export const editionSchema = z.object({
   endDate: isoDateSchema,
   ageReferenceDate: isoDateSchema,
 }).refine((value) => value.endDate >= value.startDate, { message: "A data final precisa ser igual ou posterior à data inicial." });
+
+/** Criação pela gestão de edições: nome e ano; as datas do período vêm do ano. */
+export const editionCreateSchema = z.object({
+  year: z.number().int().min(2020).max(2100),
+  name: z.string().trim().min(3, "Informe o nome da edição.").max(120, "O nome pode ter até 120 caracteres."),
+}).strict();
+
+export const operatingDaysSchema = z.object({
+  dates: z.array(isoDateSchema).max(120),
+}).strict();
 
 const optionalProfileText = (max: number, message: string) => z.string().trim().max(max, message).optional().transform((value) => value ? value : null);
 
@@ -222,15 +233,126 @@ export const volunteerSchema = z.object({
   username: usernameSchema.optional(),
 }).strict();
 
-export const activitySchema = z.object({
+const optionalBirthDate = z.preprocess(
+  (value) => value == null || (typeof value === "string" && value.trim() === "") ? null : value,
+  isoDateSchema.nullable(),
+);
+
+const volunteerEmergencySchema = z.object({
+  fullName: personNameSchema,
+  relationship: z.string().trim().min(2, "Informe o parentesco.").max(40),
+  phone: phoneSchema,
+}).strict();
+
+export const volunteerProfileSchema = z.object({
+  fullName: personNameSchema,
+  birthDate: optionalBirthDate.optional(),
+  phone: optionalPhoneSchema,
+  address: childAddressSchema.optional(),
+  emergency: volunteerEmergencySchema.nullish(),
+}).strict().refine((value) => !value.birthDate || value.birthDate <= todayInSaoPaulo(), {
+  message: "A data de nascimento não pode ser futura.",
+  path: ["birthDate"],
+}).refine((value) => !value.birthDate || value.birthDate >= "1900-01-01", {
+  message: "Confira a data de nascimento.",
+  path: ["birthDate"],
+});
+
+export const volunteerPreviewSchema = z.object({
+  fullName: personNameSchema,
+  phone: optionalPhoneSchema,
+}).strict();
+
+export const volunteerRoles = ["COORDINATION", "REGISTRATION", "CLASS_COORDINATOR", "RECREATION", "KITCHEN", "PURCHASING", "FINANCE", "MONITOR"] as const;
+export const volunteerRegistrySorts = ["name_asc", "name_desc", "birth_asc", "birth_desc", "created_asc", "created_desc"] as const;
+export const volunteerRegistryStatuses = ["ACTIVE", "INACTIVE", "NONE"] as const;
+
+export const volunteerRegistryQuerySchema = z.object({
+  editionId: z.uuid(),
+  q: z.string().trim().max(160).optional().transform((value) => {
+    if (!value) return undefined;
+    const collapsed = value.replace(/\s+/g, " ");
+    return collapsed.length ? collapsed : undefined;
+  }),
+  role: z.enum(volunteerRoles).optional(),
+  teamId: z.uuid().optional(),
+  status: z.enum(volunteerRegistryStatuses).optional(),
+  history: z.enum(["prior", "first"]).optional(),
+  sort: z.enum(volunteerRegistrySorts).default("name_asc"),
+  limit: z.preprocess(
+    (value) => value === "" || value === undefined || value === null ? undefined : value,
+    z.coerce.number().int().min(1).max(50).default(25),
+  ),
+  cursor: z.string().trim().min(1).max(800).optional(),
+}).strict();
+
+export type VolunteerRegistryQuery = z.infer<typeof volunteerRegistryQuerySchema>;
+
+export type VolunteerRegistryItem = {
+  volunteerId: string;
+  fullName: string;
+  participation: null | {
+    role: (typeof volunteerRoles)[number];
+    active: boolean;
+    teamName: string | null;
+    classroomName: string | null;
+  };
+  hasPriorParticipation: boolean;
+};
+
+export type VolunteerRegistryPage = {
+  items: VolunteerRegistryItem[];
+  nextCursor: string | null;
+  total: number;
+};
+
+export type VolunteerMatch = {
+  id: string;
+  fullName: string;
+  birthDate: string | null;
+  reasons: string[];
+};
+
+export type VolunteerDetail = {
+  id: string;
+  fullName: string;
+  birthDate: string | null;
+  phone: string | null;
+  address: { street: string | null; neighborhood: string | null; number: string | null };
+  emergency: null | { fullName: string; relationship: string; phone: string };
+  createdAt: string | null;
+  participations: Array<{
+    edition: { id: string; name: string; year: number; status: "DRAFT" | "ACTIVE" | "CLOSED" };
+    role: string;
+    active: boolean;
+    teamName: string | null;
+    classroomName: string | null;
+  }>;
+};
+
+const optionalEndTime = z.union([timeSchema, z.literal(""), z.null()]).optional();
+const optionalNotes = z.union([
+  z.string().trim().max(500, "A descrição pode ter no máximo 500 caracteres."),
+  z.literal(""),
+  z.null(),
+]).optional();
+
+function endAfterStart(value: { startTime: string; endTime?: string | null }) {
+  return !value.endTime || value.startTime < value.endTime;
+}
+
+export const activityUpdateSchema = z.object({
   title: z.string().trim().min(3, "Informe o nome da atividade.").max(120),
   date: isoDateSchema,
   startTime: timeSchema,
-  endTime: timeSchema,
+  endTime: optionalEndTime,
+  notes: optionalNotes,
+}).strict().refine(endAfterStart, { message: "O horário final precisa ser depois do inicial.", path: ["endTime"] });
+
+export const activitySchema = activityUpdateSchema.safeExtend({
   wholeEdition: z.boolean().optional(),
   classroomIds: z.array(z.uuid()).max(20).optional(),
-  notes: z.string().trim().max(500).optional(),
-}).strict().refine((value) => value.startTime < value.endTime, { message: "O horário final precisa ser depois do inicial." });
+});
 
 export const taskSchema = z.object({
   title: z.string().trim().min(3, "Informe a tarefa.").max(140),

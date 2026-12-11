@@ -7,6 +7,7 @@ import { createAccess } from "./access.js";
 import { HttpError } from "./http.js";
 import { registerColony } from "./colony-routes.js";
 import { registerPeople } from "./people-routes.js";
+import { registerVolunteers } from "./volunteer-routes.js";
 import { registerWork } from "./work-routes.js";
 import { digestToken, hashPassword, newToken, sessionDuration, verifyPassword } from "./security.js";
 
@@ -142,7 +143,11 @@ export async function createApp(db: PrismaClient, origin: string, options?: { au
     if (!current) return unauthorized(reply);
     const assignments = current.mustChangePassword ? [] : await db.editionAssignment.findMany({
       where: { volunteerId: current.volunteerId, active: true, OR: [{ edition: { status: "ACTIVE" } }, { role: "COORDINATION" }] },
-      include: { edition: true, classroom: { select: { name: true } }, team: { select: { name: true } } },
+      include: {
+        edition: { include: { operatingDays: { select: { date: true }, orderBy: { date: "asc" } } } },
+        classroom: { select: { name: true } },
+        team: { select: { name: true } },
+      },
       orderBy: [{ edition: { year: "desc" } }, { editionId: "asc" }],
     });
     return {
@@ -154,11 +159,13 @@ export async function createApp(db: PrismaClient, origin: string, options?: { au
         classroomName: assignment.classroom?.name ?? null, teamName: assignment.team?.name ?? null,
         ageReferenceDate: isoDate(assignment.edition.ageReferenceDate),
         startDate: isoDate(assignment.edition.startDate), endDate: isoDate(assignment.edition.endDate),
+        operatingDays: assignment.edition.operatingDays.map((day) => isoDate(day.date)),
       })),
     } satisfies Viewer;
   });
 
   registerPeople(app, db, access);
+  registerVolunteers(app, db, access);
   registerColony(app, db, access);
   registerWork(app, db, access);
   return app;

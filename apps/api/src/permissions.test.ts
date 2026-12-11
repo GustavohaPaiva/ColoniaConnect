@@ -7,11 +7,25 @@ test("only general coordination manages enrollments, accounts and catalog", () =
   expect(permits("COORDINATION", "children:write")).toBe(true);
   expect(permits("COORDINATION", "accounts:reset")).toBe(true);
   expect(permits("COORDINATION", "restrictions:write")).toBe(true);
+  expect(permits("COORDINATION", "volunteers:read")).toBe(true);
+  expect(permits("COORDINATION", "volunteers:write")).toBe(true);
+  expect(permits("COORDINATION", "editions:manage")).toBe(true);
   for (const role of ["REGISTRATION", "CLASS_COORDINATOR", "RECREATION", "KITCHEN", "PURCHASING", "FINANCE", "MONITOR"] as const) {
     expect(permits(role, "enrollments:manage")).toBe(false);
     expect(permits(role, "children:registry")).toBe(false);
     expect(permits(role, "children:write")).toBe(false);
     expect(permits(role, "accounts:reset")).toBe(false);
+    expect(permits(role, "volunteers:read")).toBe(false);
+    expect(permits(role, "volunteers:write")).toBe(false);
+    expect(permits(role, "editions:manage")).toBe(false);
+  }
+});
+
+test("only general coordination changes the colony schedule", () => {
+  const roles = ["COORDINATION", "CLASS_COORDINATOR", "KITCHEN", "PURCHASING", "RECREATION", "FINANCE", "REGISTRATION", "MONITOR"] as const;
+  for (const role of roles) {
+    expect(permits(role, "schedule:read")).toBe(true);
+    expect(permits(role, "schedule:write")).toBe(role === "COORDINATION");
   }
 });
 

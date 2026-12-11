@@ -1,8 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
-  CLASSROOM_BANDS, SECTOR_TEAMS, ageOn, closeEditionSchema, defaultOperationalDay, eachDate, editionSchema,
-  isoDate, isoDateSchema, kitchenView, marksSchema, menuSchema, reopenSchema, todayInSaoPaulo, visitorSchema,
+  CLASSROOM_BANDS, SECTOR_TEAMS, ageOn, closeEditionSchema, dateYear, defaultAgeReferenceDate, defaultOperationalDay,
+  eachDate, editionCreateSchema, editionSchema, isWeekendDate, isoDate, isoDateSchema, kitchenView, marksSchema,
+  menuSchema, operatingDaysSchema, reopenSchema, sortedUniqueDates, todayInSaoPaulo, visitorSchema,
 } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import type { createAccess, Scope } from "./access.js";
@@ -13,11 +14,62 @@ type Access = ReturnType<typeof createAccess>;
 const editionParams = z.object({ editionId: z.uuid() });
 const callParams = z.object({ editionId: z.uuid(), classroomId: z.uuid() });
 
-function dateWithin(edition: Scope["edition"], date: string) {
+async function operatingDaySet(db: PrismaClient, editionId: string) {
+  const rows = await db.editionOperatingDay.findMany({ where: { editionId }, select: { date: true }, orderBy: { date: "asc" } });
+  return rows.map((row) => isoDate(row.date));
+}
+
+function dateWithin(edition: Scope["edition"], date: string, operatingDays?: readonly string[]) {
+  if (operatingDays && operatingDays.length > 0) {
+    if (!operatingDays.includes(date)) throw new HttpError(400, "A data precisa ser um dos dias de funcionamento da edição.");
+    return date;
+  }
   const start = isoDate(edition.startDate);
   const end = isoDate(edition.endDate);
   if (date < start || date > end) throw new HttpError(400, "A data precisa estar dentro do período da edição.");
   return date;
+}
+
+async function editionDeletionBlockers(db: PrismaClient, editionId: string) {
+  const [
+    enrollments, classrooms, teams, assignments, activities, calls, staffAttendance, visitors, menus,
+    conflicts, tasks, ledger, purchases, sponsors, notifications, auditLogs,
+  ] = await Promise.all([
+    db.enrollment.count({ where: { editionId } }),
+    db.classroom.count({ where: { editionId } }),
+    db.team.count({ where: { editionId } }),
+    db.editionAssignment.count({ where: { editionId } }),
+    db.activity.count({ where: { editionId } }),
+    db.attendanceCall.count({ where: { editionId } }),
+    db.staffAttendance.count({ where: { editionId } }),
+    db.visitorDay.count({ where: { editionId } }),
+    db.dailyMenu.count({ where: { editionId } }),
+    db.scheduleConflict.count({ where: { editionId } }),
+    db.task.count({ where: { editionId } }),
+    db.ledgerEntry.count({ where: { editionId } }),
+    db.purchase.count({ where: { editionId } }),
+    db.sponsor.count({ where: { editionId } }),
+    db.notification.count({ where: { editionId } }),
+    db.auditLog.count({ where: { editionId } }),
+  ]);
+  const reasons: string[] = [];
+  if (enrollments) reasons.push("há matrículas vinculadas");
+  if (classrooms) reasons.push("há turmas cadastradas");
+  if (teams) reasons.push("há equipes cadastradas");
+  if (assignments > 1) reasons.push("há outros vínculos de voluntários");
+  if (activities) reasons.push("há atividades no cronograma");
+  if (calls) reasons.push("há chamadas registradas");
+  if (staffAttendance) reasons.push("há presença de equipe");
+  if (visitors) reasons.push("há visitantes registrados");
+  if (menus) reasons.push("há cardápios");
+  if (conflicts) reasons.push("há conflitos de agenda");
+  if (tasks) reasons.push("há tarefas");
+  if (ledger) reasons.push("há lançamentos financeiros");
+  if (purchases) reasons.push("há compras");
+  if (sponsors) reasons.push("há patrocinadores");
+  if (notifications) reasons.push("há notificações");
+  if (auditLogs) reasons.push("há registros de auditoria");
+  return { reasons, assignments };
 }
 
 function enrollmentTotals(rows: ReadonlyArray<{ status: string; _count: number }>) {
@@ -56,21 +108,87 @@ async function callState(db: PrismaClient, editionId: string, date: string, clas
 }
 
 export function registerColony(app: FastifyInstance, db: PrismaClient, access: Access) {
+  app.get("/api/v1/editions", async (request, reply) => {
+    const actor = await access.requireCoordination(request, reply);
+    if (!actor) return;
+    const rows = await db.edition.findMany({
+      orderBy: [{ year: "desc" }, { name: "asc" }],
+      include: { operatingDays: { select: { date: true }, orderBy: { date: "asc" } }, _count: { select: { enrollments: true, classrooms: true, activities: true } } },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      year: row.year,
+      status: row.status,
+      startDate: isoDate(row.startDate),
+      endDate: isoDate(row.endDate),
+      ageReferenceDate: isoDate(row.ageReferenceDate),
+      operatingDays: row.operatingDays.map((day) => isoDate(day.date)),
+      counts: row._count,
+    }));
+  });
+
   app.post("/api/v1/editions", async (request, reply) => {
     const actor = await access.requireCoordination(request, reply);
     if (!actor) return;
-    const input = readInput(editionSchema, request.body);
+    const raw = request.body;
+    const simplified = editionCreateSchema.safeParse(raw);
+    const input = simplified.success
+      ? {
+          name: simplified.data.name,
+          year: simplified.data.year,
+          startDate: `${simplified.data.year}-01-01`,
+          endDate: `${simplified.data.year}-12-31`,
+          ageReferenceDate: defaultAgeReferenceDate(simplified.data.year),
+        }
+      : readInput(editionSchema, raw);
+    const duplicate = await db.edition.findFirst({ where: { year: input.year, name: input.name }, select: { id: true } });
+    if (duplicate) throw new HttpError(409, "Já existe uma edição com este nome neste ano.");
     const edition = await db.$transaction(async (tx) => {
-      const created = await tx.edition.create({ data: { name: input.name, year: input.year, startDate: new Date(`${input.startDate}T00:00:00.000Z`), endDate: new Date(`${input.endDate}T00:00:00.000Z`), ageReferenceDate: new Date(`${input.ageReferenceDate}T00:00:00.000Z`) } });
+      const created = await tx.edition.create({
+        data: {
+          name: input.name,
+          year: input.year,
+          startDate: new Date(`${input.startDate}T00:00:00.000Z`),
+          endDate: new Date(`${input.endDate}T00:00:00.000Z`),
+          ageReferenceDate: new Date(`${input.ageReferenceDate}T00:00:00.000Z`),
+        },
+      });
       await tx.editionAssignment.create({ data: { editionId: created.id, volunteerId: actor.volunteerId, role: "COORDINATION" } });
       return created;
     });
     return reply.code(201).send({ id: edition.id });
   });
 
+  app.get("/api/v1/editions/:editionId", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEditionCatalog(request, reply, editionId, false);
+    if (!scope) return;
+    const [operatingDays, blockers] = await Promise.all([
+      operatingDaySet(db, editionId),
+      editionDeletionBlockers(db, editionId),
+    ]);
+    return {
+      id: scope.edition.id,
+      name: scope.edition.name,
+      year: scope.edition.year,
+      status: scope.edition.status,
+      startDate: isoDate(scope.edition.startDate),
+      endDate: isoDate(scope.edition.endDate),
+      ageReferenceDate: isoDate(scope.edition.ageReferenceDate),
+      operatingDays,
+      canDelete: blockers.reasons.length === 0 && scope.edition.status === "DRAFT",
+      deleteBlockedReason: blockers.reasons.length
+        ? `Não é possível excluir: ${blockers.reasons.join("; ")}.`
+        : scope.edition.status !== "DRAFT"
+          ? "Somente edições em preparação (rascunho) sem histórico podem ser excluídas."
+          : null,
+    };
+  });
+
   app.patch("/api/v1/editions/:editionId", async (request, reply) => {
     const { editionId } = readInput(editionParams, request.params);
-    const scope = await access.requireEdition(request, reply, editionId, "classrooms:write", true);
+    const scope = await access.requireEditionCatalog(request, reply, editionId, true);
     if (!scope) return;
     const body = readInput(z.object({
       name: z.string().trim().min(3).max(120).optional(),
@@ -78,6 +196,10 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
       activate: z.boolean().optional(),
     }).strict(), request.body);
     if (body.activate && scope.edition.status !== "DRAFT") throw new HttpError(409, "Somente um rascunho pode ser ativado. Uma edição encerrada não reabre.");
+    if (body.name) {
+      const duplicate = await db.edition.findFirst({ where: { year: scope.edition.year, name: body.name, NOT: { id: editionId } }, select: { id: true } });
+      if (duplicate) throw new HttpError(409, "Já existe uma edição com este nome neste ano.");
+    }
     await db.edition.update({ where: { id: editionId }, data: {
       name: body.name, status: body.activate ? "ACTIVE" : undefined,
       ageReferenceDate: body.ageReferenceDate ? new Date(`${body.ageReferenceDate}T00:00:00.000Z`) : undefined,
@@ -85,9 +207,73 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
     return { warning: body.ageReferenceDate ? "A data de referência foi alterada. As inscrições já feitas não mudam de turma automaticamente." : null };
   });
 
+  app.put("/api/v1/editions/:editionId/operating-days", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEditionCatalog(request, reply, editionId, true);
+    if (!scope) return;
+    const body = readInput(operatingDaysSchema, request.body);
+    const dates = sortedUniqueDates(body.dates);
+    for (const date of dates) {
+      if (dateYear(date) !== scope.edition.year) {
+        throw new HttpError(400, `As datas precisam pertencer ao ano ${scope.edition.year}.`);
+      }
+      if (!isWeekendDate(date)) {
+        throw new HttpError(400, "Somente sábados e domingos podem ser dias de funcionamento.");
+      }
+    }
+    const current = await operatingDaySet(db, editionId);
+    const removed = current.filter((date) => !dates.includes(date));
+    if (removed.length) {
+      const busy = await db.activity.findMany({
+        where: { editionId, date: { in: removed.map((date) => new Date(`${date}T00:00:00.000Z`)) } },
+        select: { date: true },
+        distinct: ["date"],
+      });
+      if (busy.length) {
+        const labels = busy.map((row) => isoDate(row.date).split("-").reverse().join("/")).join(", ");
+        throw new HttpError(409, `Não é possível remover dias com atividades cadastradas (${labels}).`);
+      }
+    }
+    const periodStart = dates[0] ?? `${scope.edition.year}-01-01`;
+    const periodEnd = dates[dates.length - 1] ?? `${scope.edition.year}-12-31`;
+    await db.$transaction(async (tx) => {
+      await tx.editionOperatingDay.deleteMany({ where: { editionId, date: { notIn: dates.map((date) => new Date(`${date}T00:00:00.000Z`)) } } });
+      for (const date of dates) {
+        await tx.editionOperatingDay.upsert({
+          where: { editionId_date: { editionId, date: new Date(`${date}T00:00:00.000Z`) } },
+          create: { editionId, date: new Date(`${date}T00:00:00.000Z`) },
+          update: {},
+        });
+      }
+      await tx.edition.update({
+        where: { id: editionId },
+        data: {
+          startDate: new Date(`${periodStart}T00:00:00.000Z`),
+          endDate: new Date(`${periodEnd}T00:00:00.000Z`),
+        },
+      });
+    });
+    return { dates };
+  });
+
+  app.delete("/api/v1/editions/:editionId", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEditionCatalog(request, reply, editionId, true);
+    if (!scope) return;
+    if (scope.edition.status !== "DRAFT") throw new HttpError(409, "Somente edições em preparação podem ser excluídas.");
+    const blockers = await editionDeletionBlockers(db, editionId);
+    if (blockers.reasons.length) throw new HttpError(409, `Não é possível excluir: ${blockers.reasons.join("; ")}.`);
+    await db.$transaction(async (tx) => {
+      await tx.editionOperatingDay.deleteMany({ where: { editionId } });
+      await tx.editionAssignment.deleteMany({ where: { editionId } });
+      await tx.edition.delete({ where: { id: editionId } });
+    });
+    return reply.code(204).send();
+  });
+
   app.post("/api/v1/editions/:editionId/structure", async (request, reply) => {
     const { editionId } = readInput(editionParams, request.params);
-    const scope = await access.requireEdition(request, reply, editionId, "classrooms:write", true);
+    const scope = await access.requireEditionCatalog(request, reply, editionId, true);
     if (!scope) return;
     await db.$transaction(async (tx) => {
       for (const band of CLASSROOM_BANDS) {
@@ -428,7 +614,9 @@ async function closeWarnings(db: PrismaClient, scope: Scope) {
   if (tasks) warnings.push(`${tasks} tarefa(s) ainda não concluída(s) ou cancelada(s).`);
   if (occurrences) warnings.push(`${occurrences} ocorrência(s) em aberto.`);
   const today = todayInSaoPaulo();
-  for (const date of eachDate(isoDate(scope.edition.startDate), isoDate(scope.edition.endDate))) {
+  const operating = await operatingDaySet(db, scope.edition.id);
+  const days = operating.length > 0 ? operating : eachDate(isoDate(scope.edition.startDate), isoDate(scope.edition.endDate));
+  for (const date of days) {
     if (date > today) continue;
     const calls = await callState(db, scope.edition.id, date);
     if (calls.some((call) => !call.complete)) warnings.push(`A chamada de ${date.split("-").reverse().join("/")} está incompleta.`);

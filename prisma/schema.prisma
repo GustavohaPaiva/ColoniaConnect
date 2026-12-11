@@ -139,6 +139,7 @@ model Edition {
   purchases          Purchase[]
   sponsors           Sponsor[]
   notifications      Notification[]
+  operatingDays      EditionOperatingDay[]
   closedBy           User?               @relation("EditionCloser", fields: [closedById], references: [id], onDelete: Restrict)
 
   @@unique([year, name])
@@ -146,15 +147,35 @@ model Edition {
   @@schema("colonia")
 }
 
-model Volunteer {
-  id              String              @id @default(uuid()) @db.Uuid
-  fullName        String              @map("full_name")
-  phone           String?
-  user            User?
-  assignments     EditionAssignment[]
-  staffAttendance StaffAttendance[]
-  assignedTasks   Task[]              @relation("TaskAssignee")
+model EditionOperatingDay {
+  editionId String   @map("edition_id") @db.Uuid
+  date      DateTime @db.Date
+  edition   Edition  @relation(fields: [editionId], references: [id], onDelete: Restrict)
 
+  @@id([editionId, date])
+  @@map("edition_operating_days")
+  @@schema("colonia")
+}
+
+model Volunteer {
+  id                    String              @id @default(uuid()) @db.Uuid
+  fullName              String              @map("full_name")
+  birthDate             DateTime?           @map("birth_date") @db.Date
+  phone                 String?
+  street                String?
+  neighborhood          String?
+  streetNumber          String?             @map("street_number")
+  emergencyName         String?             @map("emergency_name")
+  emergencyRelationship String?             @map("emergency_relationship")
+  emergencyPhone        String?             @map("emergency_phone")
+  /// Nulo nos cadastros anteriores a esta coluna. Novos registros recebem o padrão do banco.
+  createdAt             DateTime?           @default(now()) @map("created_at") @db.Timestamptz
+  user                  User?
+  assignments           EditionAssignment[]
+  staffAttendance       StaffAttendance[]
+  assignedTasks         Task[]              @relation("TaskAssignee")
+
+  @@index([birthDate])
   @@map("volunteers")
   @@schema("colonia")
 }
@@ -584,7 +605,8 @@ model Activity {
   title              String
   date               DateTime           @db.Date
   startTime          String             @map("start_time")
-  endTime            String             @map("end_time")
+  /// Nulo quando a atividade não tem horário de término. Os registros antigos permanecem preenchidos.
+  endTime            String?            @map("end_time")
   origin             ActivityOrigin
   teamId             String?            @map("team_id") @db.Uuid
   wholeEdition       Boolean            @default(false) @map("whole_edition")

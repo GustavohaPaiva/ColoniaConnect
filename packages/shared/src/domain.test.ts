@@ -1,11 +1,31 @@
 import { expect, test } from "vitest";
 import {
-  CLASSROOM_BANDS, REFERENCE_EDITION_AGE_DATE, REFERENCE_EDITION_YEAR, addDays, ageOn, audiencesOverlap, bandForAge, birthRangeForAges, canCancelTask, duplicateReasons,
+  CLASSROOM_BANDS, REFERENCE_EDITION_AGE_DATE, REFERENCE_EDITION_YEAR, addDays, ageOn, audiencesOverlap, bandForAge, birthRangeForAges, canCancelTask,
+  defaultAgeReferenceDate, duplicateReasons, isWeekendDate, selectOperationalDay, sortedUniqueDates, volunteerDuplicateReasons,
   enrollmentAgeMessage, executesTask, kitchenView, ledgerBalance, orderedWaitlist, scheduleDecision, taskStartsPending,
   type ActivityView,
 } from "./domain.js";
 
 const reference = "2027-01-16";
+
+test("volunteer duplicates warn on name or phone and do not treat the phone as a unique key", () => {
+  expect(volunteerDuplicateReasons(
+    { fullName: "Ana  Clara Souza", phone: "11987654321" },
+    { fullName: "ana clara souza", phone: "11987654321" },
+  )).toEqual(["O nome completo e o telefone coincidem."]);
+  expect(volunteerDuplicateReasons(
+    { fullName: "Ana Clara Souza", phone: "11911111111" },
+    { fullName: "Ana Clara Souza", phone: "11922222222" },
+  )).toEqual(["O nome completo coincide."]);
+  expect(volunteerDuplicateReasons(
+    { fullName: "Bruno Alves Costa", phone: "11987654321" },
+    { fullName: "Ana Clara Souza", phone: "11987654321" },
+  )).toEqual(["O telefone coincide."]);
+  expect(volunteerDuplicateReasons(
+    { fullName: "Ana Clara Souza", phone: null },
+    { fullName: "Bruno Alves Costa", phone: null },
+  )).toEqual([]);
+});
 
 test("the 2027 edition calculates age on 9 January", () => {
   expect(REFERENCE_EDITION_YEAR).toBe(2027);
@@ -117,4 +137,14 @@ test("ledger balance keeps reversal history in the sum", () => {
     { direction: "IN", amount: "40.00" },
     { direction: "IN", amount: "10.50" },
   ])).toBe("10.50");
+});
+
+test("operating days helpers keep calendar weekends without timezone drift", () => {
+  expect(isWeekendDate("2027-01-09")).toBe(true);
+  expect(isWeekendDate("2027-01-10")).toBe(true);
+  expect(isWeekendDate("2027-01-11")).toBe(false);
+  expect(sortedUniqueDates(["2027-01-10", "2027-01-09", "2027-01-10"])).toEqual(["2027-01-09", "2027-01-10"]);
+  expect(selectOperationalDay(["2027-01-16", "2027-01-17", "2027-01-23"], "2027-01-18")).toBe("2027-01-23");
+  expect(defaultAgeReferenceDate(2027)).toBe(REFERENCE_EDITION_AGE_DATE);
+  expect(defaultAgeReferenceDate(2028)).toBe("2028-01-09");
 });

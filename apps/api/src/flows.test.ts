@@ -162,13 +162,37 @@ integration("operational rules hold across roles, capacity and closures", async 
     expect((await put(`editions/${edition.id}/staff`, { date: day, marks: [{ volunteerId: monitor.id, status: "PRESENT" }, { volunteerId: monitor.id, status: "PRESENT" }] }, kitchenSession)).statusCode).toBe(204);
     expect(await db.staffAttendance.count({ where: { editionId: edition.id, volunteerId: monitor.id, status: "PRESENT" } })).toBe(1);
 
-    expect((await post(`editions/${edition.id}/activities`, { title: "Roda da sala", date: day, startTime: "09:00", endTime: "10:00" }, leadSix)).statusCode).toBe(201);
-    const local = await db.activity.findFirstOrThrow({ where: { title: "Roda da sala" } });
+    for (const cookie of [leadSix, leadEight, kitchenSession, purchasingSession, financeSession]) {
+      expect((await post(`editions/${edition.id}/activities`, { title: "Atividade de outro perfil", date: day, startTime: "09:00", endTime: "10:00" }, cookie)).statusCode).toBe(403);
+    }
+    const local = await db.activity.create({ data: {
+      editionId: edition.id, title: "Roda da sala", date: new Date(`${day}T00:00:00.000Z`), startTime: "09:00", endTime: "10:00",
+      origin: "LOCAL", wholeEdition: false, createdById: roomSix.id, classrooms: { create: [{ classroomId: six.id, editionId: edition.id }] },
+    } });
     expect((await post(`editions/${edition.id}/activities`, { title: "Gincana geral", date: day, startTime: "09:00", endTime: "10:00", classroomIds: [six.id] }, coord)).statusCode).toBe(201);
     expect((await db.activity.findUniqueOrThrow({ where: { id: local.id } })).startTime).toBe("09:00");
     expect(await db.notification.count({ where: { userId: roomSix.id, kind: "schedule.conflict" } })).toBe(1);
-    expect((await post(`editions/${edition.id}/activities`, { title: "Outra roda", date: day, startTime: "09:30", endTime: "10:30" }, leadSix)).statusCode).toBe(409);
-    expect((await post(`editions/${edition.id}/activities`, { title: "Roda da outra sala", date: day, startTime: "09:00", endTime: "10:00" }, leadEight)).statusCode).toBe(201);
+    const created = await post(`editions/${edition.id}/activities`, { title: "Chegada", date: day, startTime: "08:00", wholeEdition: true, notes: "Recepção na entrada" }, coord);
+    expect(created.statusCode).toBe(201);
+    expect((await post(`editions/${edition.id}/activities`, { title: "Horário inválido", date: day, startTime: "11:00", endTime: "10:00", wholeEdition: true }, coord)).statusCode).toBe(400);
+    expect((await post(`editions/${edition.id}/activities`, { title: "Fora da edição", date: "2026-12-01", startTime: "08:00", wholeEdition: true }, coord)).statusCode).toBe(400);
+    const kitchenList = await get(`editions/${edition.id}/activities?date=${day}`, kitchenSession);
+    expect(kitchenList.json().activities.map((item: { title: string }) => item.title)).toEqual(["Chegada", "Gincana geral"]);
+    expect(kitchenList.json().activities[0]).toMatchObject({ startTime: "08:00", endTime: null, notes: "Recepção na entrada" });
+    expect((await get(`editions/${edition.id}/activities?date=${day}`, leadSix)).json().activities.map((item: { title: string }) => item.title)).toEqual(["Chegada", "Gincana geral", "Roda da sala"]);
+    const patch = (path: string, payload: object, cookie: string) => app.inject({ method: "PATCH", url: `/api/v1/${path}`, headers: { origin, cookie, "content-type": "application/json" }, payload });
+    const remove = (path: string, cookie: string) => app.inject({ method: "DELETE", url: `/api/v1/${path}`, headers: { origin, cookie } });
+    expect((await patch(`editions/${edition.id}/activities/${created.json().id}`, { title: "Chegada alterada", date: day, startTime: "08:15", notes: "Nova recepção" }, leadSix)).statusCode).toBe(403);
+    expect((await patch(`editions/${edition.id}/activities/${created.json().id}`, { title: "Chegada alterada", date: day, startTime: "08:15", notes: "Nova recepção" }, coord)).statusCode).toBe(204);
+    expect((await get(`editions/${edition.id}/activities?date=${day}`, financeSession)).json().activities[0]).toMatchObject({ title: "Chegada alterada", startTime: "08:15", notes: "Nova recepção" });
+    const elsewhere = await db.edition.create({ data: { name: `Outra ${suffix}`, year: 2026, status: "ACTIVE", startDate: new Date("2026-01-10"), endDate: new Date("2026-01-20"), ageReferenceDate: new Date("2026-01-10") } });
+    await db.editionAssignment.create({ data: { editionId: elsewhere.id, volunteerId: coordination.volunteerId, role: "COORDINATION" } });
+    expect((await patch(`editions/${elsewhere.id}/activities/${created.json().id}`, { title: "Não vaza", date: "2026-01-10", startTime: "08:00" }, coord)).statusCode).toBe(404);
+    expect((await get(`editions/${elsewhere.id}/activities?date=2026-01-10`, coord)).json().activities).toEqual([]);
+    expect((await remove(`editions/${elsewhere.id}/activities/${created.json().id}`, coord)).statusCode).toBe(404);
+    expect((await remove(`editions/${edition.id}/activities/${created.json().id}`, kitchenSession)).statusCode).toBe(403);
+    expect((await remove(`editions/${edition.id}/activities/${created.json().id}`, coord)).statusCode).toBe(204);
+    expect((await get(`editions/${edition.id}/activities?date=${day}`, leadSix)).json().activities.map((item: { title: string }) => item.title)).not.toContain("Chegada alterada");
 
     const task = await post(`editions/${edition.id}/tasks`, { title: "Levar fruta", details: "A sala pede fruta cortada.", targetTeamId: kitchenTeam.id }, leadSix);
     expect(task.statusCode).toBe(201);
@@ -200,6 +224,7 @@ integration("operational rules hold across roles, capacity and closures", async 
     expect((await post(`editions/${edition.id}/ledger/${purchase.json().ledgerEntryId}/reverse`, {}, financeSession)).statusCode).toBe(409);
 
     expect((await post(`editions/${edition.id}/close`, { justification: "Encerramento de teste com pendências conhecidas." }, coord)).statusCode).toBe(200);
+    expect((await post(`editions/${edition.id}/activities`, { title: "Depois do fim", date: day, startTime: "08:00", wholeEdition: true }, coord)).statusCode).toBe(409);
     expect((await enroll(coord, "Depois do Fim", "2021-01-16")).statusCode).toBe(409);
     expect((await get(`editions/${edition.id}/children`, coord)).statusCode).toBe(200);
     expect((await post(`editions/${edition.id}/close`, { justification: "Tentar reabrir não é permitido aqui." }, coord)).statusCode).toBe(409);

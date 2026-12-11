@@ -1,0 +1,118 @@
+import { useEffect, useRef, useState } from "react";
+import { Aviso } from "@/components/ui/Aviso";
+import { EstadoConsulta } from "@/components/ui/EstadoConsulta";
+import { Vazio } from "@/components/ui/Vazio";
+import { cn } from "@/lib/utils";
+import type { PropriedadesPagina } from "@/types/pagina";
+import { gradeCartoes } from "./edicoes.apresentacao";
+import { CartaoApresentacao } from "./components/CartaoApresentacao";
+import { CartaoEdicao } from "./components/CartaoEdicao";
+import { DetalheEdicao } from "./components/DetalheEdicao";
+import { ModalNovaEdicao } from "./components/ModalNovaEdicao";
+import { useEdicoes } from "./hooks/useEdicoes";
+
+type PropriedadesEdicoes = PropriedadesPagina & {
+  aoAtualizarSessao?: () => Promise<unknown>;
+};
+
+export function Edicoes({ edicao, edicoes = [], aoEscolherEdicao, aoAtualizarSessao }: PropriedadesEdicoes) {
+  return <TelaEdicoes key={edicao.id} edicao={edicao} edicoes={edicoes} aoEscolherEdicao={aoEscolherEdicao} aoAtualizarSessao={aoAtualizarSessao} />;
+}
+
+function TelaEdicoes({ edicao, edicoes = [], aoEscolherEdicao, aoAtualizarSessao }: Pick<PropriedadesEdicoes, "edicao" | "edicoes" | "aoEscolherEdicao" | "aoAtualizarSessao">) {
+  const idsNaSessao = new Set(edicoes.map((item) => item.id));
+  const tela = useEdicoes(edicao);
+  const botaoNovo = useRef<HTMLButtonElement>(null);
+  const fichaAnterior = useRef(tela.edicaoFichaId);
+  const [sessaoPendente, setSessaoPendente] = useState(false);
+
+  useEffect(() => {
+    const anterior = fichaAnterior.current;
+    if (anterior && !tela.edicaoFichaId) {
+      window.setTimeout(() => document.querySelector<HTMLElement>(`a[data-edicao="${anterior}"]`)?.focus(), 0);
+    }
+    fichaAnterior.current = tela.edicaoFichaId;
+  }, [tela.edicaoFichaId]);
+
+  async function atualizarSessao() {
+    if (!aoAtualizarSessao) return;
+    setSessaoPendente(true);
+    try {
+      await aoAtualizarSessao();
+    } finally {
+      setSessaoPendente(false);
+    }
+  }
+
+  function fecharModal() {
+    tela.fecharModal();
+    botaoNovo.current?.focus();
+  }
+
+  if (!tela.coordenacao) {
+    return <Aviso>O controle de edições fica com a coordenação geral.</Aviso>;
+  }
+
+  if (tela.edicaoFichaId) {
+    return (
+      <DetalheEdicao
+        edicao={edicao}
+        edicaoFichaId={tela.edicaoFichaId}
+        podeUsar={idsNaSessao.has(tela.edicaoFichaId)}
+        aoVoltar={tela.fecharFicha}
+        aoUsar={(id) => aoEscolherEdicao?.(id)}
+        aoAtualizarSessao={atualizarSessao}
+        aoExcluir={() => {
+          tela.fecharFicha();
+          tela.definirAviso("Edição excluída.");
+          tela.recarregar();
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="grid gap-4">
+      <CartaoApresentacao
+        total={tela.itens.length}
+        carregando={tela.carregando || sessaoPendente}
+        podeCriar={!edicao.readOnly}
+        aoCriar={tela.abrirModal}
+        botaoRef={botaoNovo}
+      />
+      {tela.aviso ? <Aviso>{tela.aviso}</Aviso> : null}
+      <EstadoConsulta erro={tela.erro} carregando={tela.carregando && tela.itens.length === 0} rotulo="Carregando edições…">
+        {tela.itens.length ? (
+          <ul className={cn(gradeCartoes, tela.carregando && "opacity-60")} aria-busy={tela.carregando}>
+            {tela.itens.map((item) => (
+              <li key={item.id}>
+                <CartaoEdicao
+                  edicao={item}
+                  edicaoEmUsoId={edicao.id}
+                  podeUsar={idsNaSessao.has(item.id)}
+                  aoAbrir={tela.abrirFicha}
+                  aoUsar={(id) => {
+                    aoEscolherEdicao?.(id);
+                    tela.definirAviso("Edição em uso atualizada nesta sessão.");
+                  }}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : <Vazio>Nenhuma edição cadastrada.</Vazio>}
+      </EstadoConsulta>
+      {tela.modalAberto ? (
+        <ModalNovaEdicao
+          aoFechar={fecharModal}
+          aoConcluir={async (id) => {
+            fecharModal();
+            tela.definirAviso("Edição criada em preparação.");
+            await atualizarSessao();
+            tela.recarregar();
+            tela.abrirFicha(id);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
