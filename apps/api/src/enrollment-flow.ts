@@ -1,4 +1,4 @@
-import { ageOn, enrollmentAgeMessage, isoDate } from "@colonia/shared";
+import { ageOn, bandForAge, enrollmentAgeMessage, isoDate } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import { HttpError } from "./http.js";
 
@@ -110,4 +110,93 @@ export async function resolveEnrollment(db: Database, input: {
     if (!updated.count) throw new HttpError(409, "A inscrição foi atualizada ao mesmo tempo. Atualize a lista.");
     await tx.auditLog.create({ data: { actorId: input.actorId, editionId: input.editionId, action: "enrollment.confirmed", targetId: enrollment.id } });
   });
+}
+
+export async function confirmChildEnrollment(db: Database, input: {
+  editionId: string;
+  childId: string;
+  actorId: string;
+}) {
+  const enrollment = await db.enrollment.findUnique({
+    where: { editionId_childId: { editionId: input.editionId, childId: input.childId } },
+    include: {
+      child: { select: { birthDate: true } },
+      edition: { select: { status: true, ageReferenceDate: true } },
+      classroom: { select: { id: true, ageGroup: true } },
+    },
+  });
+  if (!enrollment) throw new HttpError(404, "Esta criança não está matriculada nesta edição.");
+  if (enrollment.edition.status === "CLOSED") throw new HttpError(409, "Esta edição está encerrada e não pode ser alterada.");
+  if (enrollment.status === "CONFIRMED") return;
+  if (enrollment.status !== "WAITLISTED") throw new HttpError(409, "Esta inscrição não pode ser confirmada.");
+
+  const age = ageOn(isoDate(enrollment.child.birthDate), isoDate(enrollment.edition.ageReferenceDate));
+  const blocked = enrollmentAgeMessage(age);
+  if (blocked) throw new HttpError(409, blocked);
+  const band = bandForAge(age);
+  if (!band) throw new HttpError(409, "Não há turma para esta idade na data da edição.");
+  const room = await db.classroom.findFirst({
+    where: { editionId: input.editionId, ageGroup: band.ageGroup },
+    select: { id: true },
+  });
+  if (!room) {
+    throw new HttpError(409, "Não há turma correspondente a esta idade nesta edição. Configure a turma antes de confirmar a matrícula.");
+  }
+  if (enrollment.classroomId && enrollment.classroomId !== room.id) {
+    throw new HttpError(409, "A turma vinculada não corresponde à idade na data da edição. A matrícula continua aguardando confirmação.");
+  }
+
+  await resolveEnrollment(db, {
+    action: "confirm",
+    editionId: input.editionId,
+    enrollmentId: enrollment.id,
+    actorId: input.actorId,
+    classroomId: enrollment.classroomId ?? room.id,
+  });
+}
+
+function registroAusente(error: unknown) {
+  return typeof error === "object" && error !== null && "code" in error && error.code === "P2025";
+}
+
+/** Remove a criança e os registros que existem só por causa dela. Um responsável compartilhado permanece. */
+export async function deleteChild(db: Database, input: {
+  editionId: string;
+  childId: string;
+  actorId: string;
+}) {
+  const child = await db.child.findUnique({ where: { id: input.childId }, select: { id: true } });
+  if (!child) throw new HttpError(404, "Criança não encontrada.");
+
+  try {
+    await db.$transaction(async (tx) => {
+      const enrollments = await tx.enrollment.findMany({ where: { childId: input.childId }, select: { id: true } });
+      const enrollmentIds = enrollments.map((item) => item.id);
+      if (enrollmentIds.length) {
+        const occurrences = await tx.occurrence.findMany({ where: { enrollmentId: { in: enrollmentIds } }, select: { id: true } });
+        const occurrenceIds = occurrences.map((item) => item.id);
+        if (occurrenceIds.length) {
+          await tx.occurrenceRevision.deleteMany({ where: { occurrenceId: { in: occurrenceIds } } });
+          await tx.occurrence.deleteMany({ where: { id: { in: occurrenceIds } } });
+        }
+        await tx.attendanceChange.deleteMany({ where: { enrollmentId: { in: enrollmentIds } } });
+        await tx.attendance.deleteMany({ where: { enrollmentId: { in: enrollmentIds } } });
+        await tx.enrollment.deleteMany({ where: { id: { in: enrollmentIds }, childId: input.childId } });
+      }
+      const links = await tx.childGuardian.findMany({ where: { childId: input.childId }, select: { guardianId: true } });
+      await tx.childGuardian.deleteMany({ where: { childId: input.childId } });
+      for (const link of links) {
+        if (!await tx.childGuardian.count({ where: { guardianId: link.guardianId } })) {
+          await tx.guardian.delete({ where: { id: link.guardianId } });
+        }
+      }
+      await tx.medication.deleteMany({ where: { childId: input.childId } });
+      await tx.childRestriction.deleteMany({ where: { childId: input.childId } });
+      await tx.auditLog.create({ data: { actorId: input.actorId, editionId: input.editionId, action: "child.deleted", targetId: input.childId } });
+      await tx.child.delete({ where: { id: input.childId } });
+    });
+  } catch (error) {
+    if (registroAusente(error)) throw new HttpError(404, "Criança não encontrada.");
+    throw error;
+  }
 }

@@ -1,39 +1,45 @@
 import { useEffect, useRef, useState } from "react";
-import { selectOperationalDay, todayInSaoPaulo } from "@colonia/shared";
+import { todayInSaoPaulo } from "@colonia/shared";
 import type { PropriedadesPagina } from "@/types/pagina";
 import { CronogramaDia } from "./components/CronogramaDia";
-import { diasDaEdicao, selecionarDiaColonia } from "./painel.apresentacao";
-
-function diasOperacionais(edicao: PropriedadesPagina["edicao"]) {
-  if (edicao.operatingDays.length > 0) return [...edicao.operatingDays].sort();
-  return diasDaEdicao(edicao.startDate, edicao.endDate);
-}
-
-function diaSugerido(edicao: PropriedadesPagina["edicao"]) {
-  if (edicao.operatingDays.length > 0) return selectOperationalDay(edicao.operatingDays, todayInSaoPaulo());
-  return selecionarDiaColonia(edicao.startDate, edicao.endDate, todayInSaoPaulo());
-}
+import { ResponsaveisApresentacoes } from "./components/ResponsaveisApresentacoes";
+import { SeletorDiaPainel } from "./components/SeletorDiaPainel";
+import { diaOficialInicial, diasOficiaisOrdenados } from "./painel.apresentacao";
 
 export function Painel({ edicao, dia, definirDia }: PropriedadesPagina) {
-  const dias = diasOperacionais(edicao);
-  const sugerido = diaSugerido(edicao);
+  const dias = diasOficiaisOrdenados(edicao.operatingDays);
+  const sugerido = diaOficialInicial(dias, todayInSaoPaulo());
   const [escolha, setEscolha] = useState(sugerido);
   const edicaoVista = useRef(edicao.id);
   const assinaturaDias = useRef(dias.join(","));
-  if (edicaoVista.current !== edicao.id || assinaturaDias.current !== dias.join(",")) {
+  const assinatura = dias.join(",");
+  const edicaoMudou = edicaoVista.current !== edicao.id;
+  const diasMudaram = assinaturaDias.current !== assinatura;
+  const forcarSugerido = edicaoMudou || (diasMudaram && !dias.includes(escolha));
+  if (edicaoMudou || diasMudaram) {
     edicaoVista.current = edicao.id;
-    assinaturaDias.current = dias.join(",");
-    setEscolha(sugerido);
+    assinaturaDias.current = assinatura;
+    if (forcarSugerido && escolha !== sugerido) setEscolha(sugerido);
   }
-  const diaVisivel = dias.includes(escolha) ? escolha : sugerido;
+  const diaVisivel = forcarSugerido || !dias.includes(escolha) ? sugerido : escolha;
 
   useEffect(() => {
-    if (dia !== diaVisivel) definirDia(diaVisivel);
+    if (diaVisivel && dia !== diaVisivel) definirDia(diaVisivel);
   }, [dia, diaVisivel, definirDia]);
 
+  function escolherDia(proximo: string) {
+    if (dias.includes(proximo)) setEscolha(proximo);
+  }
+
   return (
-    <div className="grid gap-4">
-      <CronogramaDia edicao={edicao} dias={dias} dia={diaVisivel} definirDia={setEscolha} />
+    <div className="grid min-w-0 gap-8">
+      <SeletorDiaPainel dias={dias} dia={diaVisivel} aoMudar={escolherDia} />
+      {dias.length > 0 ? (
+        <>
+          <ResponsaveisApresentacoes edicao={edicao} dias={dias} dia={diaVisivel} definirDia={escolherDia} />
+          <CronogramaDia edicao={edicao} dias={dias} dia={diaVisivel} definirDia={escolherDia} />
+        </>
+      ) : null}
     </div>
   );
 }

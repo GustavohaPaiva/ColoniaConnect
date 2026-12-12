@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { celulasDoMesNoAno, podeSelecionarDia, rotuloDataCompleta } from "./edicoes.apresentacao";
+import { anosSelecionaveis, celulasDoMesNoAno, diasRegistrados, podeSelecionarDia, rotuloDataCompleta, rotuloDataCurta } from "./edicoes.apresentacao";
 import { enderecoEdicao, identificadorValido, lerEnderecoEdicao } from "./edicoes.endereco";
 
 test("calendar cells stay in the edition year and block weekdays", () => {
@@ -9,6 +9,25 @@ test("calendar cells stay in the edition year and block weekdays", () => {
   const janeiro = celulasDoMesNoAno(2027, 0);
   expect(janeiro.some((celula) => celula.iso === "2027-01-09" && celula.noMes)).toBe(true);
   expect(rotuloDataCompleta("2027-01-09")).toContain("Sábado");
+});
+
+test("edition cards show only registered days, in chronological order", () => {
+  expect(diasRegistrados([])).toEqual([]);
+  expect(diasRegistrados(["2027-01-10", "2027-01-09", "2027-01-09", "nao-e-data"])).toEqual(["2027-01-09", "2027-01-10"]);
+  expect(rotuloDataCurta("2027-01-09")).toBe("Sáb 09/jan");
+  expect(rotuloDataCurta("2027-01-10")).toBe("Dom 10/jan");
+});
+
+test("year options stay inside 2000 and 2100 and start near the next edition", () => {
+  const anos = anosSelecionaveis(2026);
+  expect(anos[0]).toBe(2027);
+  expect(anos[1]).toBe(2026);
+  expect(Math.min(...anos)).toBe(2000);
+  expect(Math.max(...anos)).toBe(2100);
+  expect(new Set(anos).size).toBe(101);
+  expect(anosSelecionaveis(1990)[0]).toBe(2000);
+  expect(anosSelecionaveis(2100)[0]).toBe(2100);
+  expect(anos.some((ano) => ano < 2000 || ano > 2100)).toBe(false);
 });
 
 test("edition deep links keep the selected edition query", () => {

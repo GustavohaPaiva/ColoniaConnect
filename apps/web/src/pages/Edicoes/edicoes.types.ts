@@ -23,6 +23,4 @@ export type EdicaoDetalhe = {
   endDate: string;
   ageReferenceDate: string;
   operatingDays: string[];
-  canDelete: boolean;
-  deleteBlockedReason: string | null;
 };

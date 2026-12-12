@@ -53,11 +53,13 @@ export type CriancaDetalhe = {
   medications: Array<{ id: string; name: string; dose: string; period: string; schedule: string; instructions: string }>;
   restrictions: Array<{ id: string; label: string; notes: string | null; scope?: TermoRestricao["scope"]; termId?: string | null; originalText?: string | null }>;
   history: Array<{
+    enrollmentId: string;
     edition: { id: string; name: string; year: number };
+    classroomId: string | null;
     classroom: string | null;
     status: string;
-    attendance: unknown[];
-    occurrences: Array<{ id: string; type: string; level: string; status: string; createdAt: string; description: string }>;
+    attendance: unknown[] | number;
+    occurrences: Array<{ id: string; type: string; level: string; status: string; createdAt: string; description: string; alertCoordination?: boolean; author?: string | null }>;
   }>;
 };
 

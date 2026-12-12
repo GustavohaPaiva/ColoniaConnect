@@ -25,6 +25,14 @@ export function listarTurmasCriancas(edicaoId: string) {
   return requisitar<TurmaCrianca[]>(`/editions/${edicaoId}/classrooms`);
 }
 
+export function confirmarMatricula(edicaoId: string, criancaId: string) {
+  return requisitar<void>(`/editions/${edicaoId}/children/${criancaId}/confirmation`, { method: "POST", body: {} });
+}
+
+export function excluirCrianca(edicaoId: string, criancaId: string) {
+  return requisitar<void>(`/editions/${edicaoId}/children/${criancaId}`, { method: "DELETE" });
+}
+
 export function listarTermosRestricao(edicaoId: string) {
   return requisitar<TermoRestricao[]>(`/editions/${edicaoId}/restriction-terms`);
 }

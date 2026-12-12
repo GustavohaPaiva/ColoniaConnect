@@ -4,6 +4,8 @@ import { caminhoPublicado } from "@/lib/caminho";
 import { cn } from "@/lib/utils";
 import { enderecoFicha } from "@/pages/Criancas/criancas.endereco";
 import { rotulosSituacao, tonsSituacao } from "@/pages/Criancas/criancas.rotulos";
+import { ModalRegistrarOcorrencia } from "@/pages/Ocorrencias/components/ModalRegistrarOcorrencia";
+import { Aviso } from "@/components/ui/Aviso";
 import { Campo } from "@/components/ui/Campo";
 import { Entrada } from "@/components/ui/Entrada";
 import { Seletor } from "@/components/ui/Seletor";
@@ -47,18 +49,22 @@ function abrirFicha(evento: MouseEvent<HTMLAnchorElement>, edicaoId: string, cri
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
-export function ListaCriancasTurma({ criancas, edicaoId, podeAbrirFicha }: {
+export function ListaCriancasTurma({ criancas, edicaoId, podeAbrirFicha, podeRegistrarOcorrencia }: {
   criancas: CriancaTurma[];
   edicaoId: string;
   podeAbrirFicha: boolean;
+  podeRegistrarOcorrencia: boolean;
 }) {
   const [busca, setBusca] = useState("");
   const [situacao, setSituacao] = useState<"" | SituacaoMatricula>("");
+  const [ocorrencia, setOcorrencia] = useState<CriancaTurma | null>(null);
+  const [aviso, setAviso] = useState("");
   const visiveis = useMemo(() => filtrarCriancasTurma(criancas, busca, situacao), [criancas, busca, situacao]);
   const filtrosAtivos = Boolean(busca.trim() || situacao);
 
   return (
     <div className="grid gap-4">
+      {aviso ? <Aviso>{aviso}</Aviso> : null}
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_16rem]">
         <Campo rotulo="Buscar criança">
           <div className="relative">
@@ -94,16 +100,27 @@ export function ListaCriancasTurma({ criancas, edicaoId, podeAbrirFicha }: {
                       {matricula ? ` · Matrícula em ${matricula}` : ""}
                     </p>
                   </div>
-                  {podeAbrirFicha ? (
-                    <a
-                      href={caminhoPublicado(enderecoFicha(crianca.childId, edicaoId))}
-                      onClick={(evento) => abrirFicha(evento, edicaoId, crianca.childId)}
-                      className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-full px-3 text-sm font-semibold text-brand hover:bg-[#eaf3fc] focus-visible:shadow-[0_0_0_3px_#287bcd33] focus-visible:outline-none"
-                    >
-                      Abrir ficha
-                      <ChevronRight aria-hidden className="size-4" />
-                    </a>
-                  ) : null}
+                  <div className="flex shrink-0 flex-wrap items-center gap-1">
+                    {podeRegistrarOcorrencia && crianca.status === "CONFIRMED" ? (
+                      <button
+                        type="button"
+                        className="inline-flex h-9 items-center justify-center rounded-full px-3 text-sm font-semibold text-[#526780] hover:bg-[#eaf3fc] hover:text-brand focus-visible:shadow-[0_0_0_3px_#287bcd33] focus-visible:outline-none"
+                        onClick={() => { setAviso(""); setOcorrencia(crianca); }}
+                      >
+                        Registrar ocorrência
+                      </button>
+                    ) : null}
+                    {podeAbrirFicha ? (
+                      <a
+                        href={caminhoPublicado(enderecoFicha(crianca.childId, edicaoId))}
+                        onClick={(evento) => abrirFicha(evento, edicaoId, crianca.childId)}
+                        className="inline-flex h-9 items-center justify-center gap-1 rounded-full px-3 text-sm font-semibold text-brand hover:bg-[#eaf3fc] focus-visible:shadow-[0_0_0_3px_#287bcd33] focus-visible:outline-none"
+                      >
+                        Abrir ficha
+                        <ChevronRight aria-hidden className="size-4" />
+                      </a>
+                    ) : null}
+                  </div>
                 </div>
               </li>
             );
@@ -112,6 +129,18 @@ export function ListaCriancasTurma({ criancas, edicaoId, podeAbrirFicha }: {
       ) : (
         <Vazio>{filtrosAtivos ? "Nenhuma criança encontrada com esses filtros." : "Nenhuma criança vinculada a esta turma."}</Vazio>
       )}
+      {ocorrencia ? (
+        <ModalRegistrarOcorrencia
+          edicaoId={edicaoId}
+          enrollmentId={ocorrencia.enrollmentId}
+          crianca={ocorrencia.fullName}
+          aoFechar={() => setOcorrencia(null)}
+          aoConcluir={() => {
+            setOcorrencia(null);
+            setAviso(`Ocorrência registrada para ${ocorrencia.fullName}.`);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

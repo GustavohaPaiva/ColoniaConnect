@@ -96,6 +96,23 @@ enum ActivityOrigin {
   @@schema("colonia")
 }
 
+enum PresentationKind {
+  MUSIC
+  THEATER
+  PRAYER
+
+  @@schema("colonia")
+}
+
+enum PrayerMoment {
+  OPENING
+  BREAKFAST
+  LUNCH
+  AFTERNOON_SNACK
+
+  @@schema("colonia")
+}
+
 enum TaskStatus {
   PENDING_APPROVAL
   READY
@@ -108,6 +125,22 @@ enum TaskStatus {
 enum MoneyDirection {
   IN
   OUT
+
+  @@schema("colonia")
+}
+
+enum DiaryKind {
+  ACTIVITY
+  OBSERVATION
+  HAPPENING
+
+  @@schema("colonia")
+}
+
+enum DiaryRevisionAction {
+  CREATED
+  EDITED
+  WITHDRAWN
 
   @@schema("colonia")
 }
@@ -133,6 +166,7 @@ model Edition {
   visitors           VisitorDay[]
   menus              DailyMenu[]
   activities         Activity[]
+  presentationAssignments PresentationAssignment[]
   conflicts          ScheduleConflict[]
   tasks              Task[]
   ledger             LedgerEntry[]
@@ -140,6 +174,7 @@ model Edition {
   sponsors           Sponsor[]
   notifications      Notification[]
   operatingDays      EditionOperatingDay[]
+  diaryEntries       ClassroomDiaryEntry[]
   closedBy           User?               @relation("EditionCloser", fields: [closedById], references: [id], onDelete: Restrict)
 
   @@unique([year, name])
@@ -204,6 +239,7 @@ model User {
   menusUpdated        DailyMenu[]
   termsCreated        RestrictionTerm[]
   activitiesCreated   Activity[]
+  presentationAssignments PresentationAssignment[]
   tasksCreated        Task[]               @relation("TaskCreator")
   tasksApproved       Task[]               @relation("TaskApprover")
   tasksCompleted      Task[]               @relation("TaskCompleter")
@@ -214,6 +250,9 @@ model User {
   sponsorsCreated     Sponsor[]
   notifications       Notification[]
   enrollmentsResolved Enrollment[]         @relation("EnrollmentResolver")
+  diaryEntries        ClassroomDiaryEntry[]    @relation("DiaryAuthor")
+  diaryWithdrawals    ClassroomDiaryEntry[]    @relation("DiaryWithdrawer")
+  diaryRevisions      ClassroomDiaryRevision[]
 
   @@map("users")
   @@schema("colonia")
@@ -324,8 +363,10 @@ model Classroom {
   assignments     EditionAssignment[]
   calls           AttendanceCall[]
   activities      ActivityClassroom[]
+  presentationAssignments PresentationAssignment[]
   tasks           Task[]
   staffAttendance StaffAttendance[]
+  diaryEntries    ClassroomDiaryEntry[]
 
   @@unique([editionId, id])
   @@unique([editionId, name])
@@ -582,6 +623,51 @@ model OccurrenceRevision {
   @@schema("colonia")
 }
 
+/// Relato do diário de uma turma. A data é o dia da colônia; createdAt é o instante do cadastro.
+model ClassroomDiaryEntry {
+  id            String                   @id @default(uuid()) @db.Uuid
+  editionId     String                   @map("edition_id") @db.Uuid
+  classroomId   String                   @map("classroom_id") @db.Uuid
+  date          DateTime                 @db.Date
+  kind          DiaryKind
+  title         String
+  body          String
+  createdById   String                   @map("created_by") @db.Uuid
+  createdAt     DateTime                 @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime                 @updatedAt @map("updated_at") @db.Timestamptz
+  withdrawnAt   DateTime?                @map("withdrawn_at") @db.Timestamptz
+  withdrawnById String?                  @map("withdrawn_by") @db.Uuid
+  edition       Edition                  @relation(fields: [editionId], references: [id], onDelete: Restrict)
+  classroom     Classroom                @relation(fields: [editionId, classroomId], references: [editionId, id], onDelete: Restrict)
+  createdBy     User                     @relation("DiaryAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+  withdrawnBy   User?                    @relation("DiaryWithdrawer", fields: [withdrawnById], references: [id], onDelete: Restrict)
+  revisions     ClassroomDiaryRevision[]
+
+  @@index([editionId, classroomId, date, createdAt], map: "diary_entries_day_idx")
+  @@index([createdById], map: "diary_entries_author_idx")
+  @@index([withdrawnById], map: "diary_entries_withdrawn_by_idx")
+  @@map("classroom_diary_entries")
+  @@schema("colonia")
+}
+
+model ClassroomDiaryRevision {
+  id        String               @id @default(uuid()) @db.Uuid
+  entryId   String               @map("entry_id") @db.Uuid
+  actorId   String               @map("actor_id") @db.Uuid
+  action    DiaryRevisionAction
+  kind      DiaryKind
+  title     String
+  body      String
+  createdAt DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  entry     ClassroomDiaryEntry  @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  actor     User                 @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([entryId, createdAt], map: "diary_revisions_entry_idx")
+  @@index([actorId], map: "diary_revisions_actor_idx")
+  @@map("classroom_diary_revisions")
+  @@schema("colonia")
+}
+
 model Notification {
   id        String    @id @default(uuid()) @db.Uuid
   editionId String    @map("edition_id") @db.Uuid
@@ -605,7 +691,7 @@ model Activity {
   title              String
   date               DateTime           @db.Date
   startTime          String             @map("start_time")
-  /// Nulo quando a atividade não tem horário de término. Os registros antigos permanecem preenchidos.
+  /// Cadastros novos exigem término. Registros anteriores podem continuar nulos; a coluna não foi restringida.
   endTime            String?            @map("end_time")
   origin             ActivityOrigin
   teamId             String?            @map("team_id") @db.Uuid
@@ -635,6 +721,30 @@ model ActivityClassroom {
   @@id([activityId, classroomId])
   @@index([editionId, classroomId])
   @@map("activity_classrooms")
+  @@schema("colonia")
+}
+
+/// Música e teatro apontam para uma turma. Oração aponta para um momento e para uma turma ou um nome livre, nunca os dois.
+/// Não há unicidade de dia ou momento: a mesma data pode ter várias turmas, e o mesmo momento pode ter mais de um responsável.
+model PresentationAssignment {
+  id              String           @id @default(uuid()) @db.Uuid
+  editionId       String           @map("edition_id") @db.Uuid
+  date            DateTime         @db.Date
+  kind            PresentationKind
+  prayerMoment    PrayerMoment?    @map("prayer_moment")
+  classroomId     String?          @map("classroom_id") @db.Uuid
+  freeResponsible String?          @map("free_responsible")
+  createdById     String           @map("created_by") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  edition         Edition          @relation(fields: [editionId], references: [id], onDelete: Restrict)
+  classroom       Classroom?       @relation(fields: [editionId, classroomId], references: [editionId, id], onDelete: Restrict)
+  createdBy       User             @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([editionId, date])
+  @@index([editionId, classroomId])
+  @@index([createdById])
+  @@map("presentation_assignments")
   @@schema("colonia")
 }
 

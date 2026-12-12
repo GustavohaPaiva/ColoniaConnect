@@ -26,6 +26,17 @@ test("only general coordination changes the colony schedule", () => {
   for (const role of roles) {
     expect(permits(role, "schedule:read")).toBe(true);
     expect(permits(role, "schedule:write")).toBe(role === "COORDINATION");
+    expect(permits(role, "presentations:read")).toBe(true);
+    expect(permits(role, "presentations:write")).toBe(role === "COORDINATION");
+  }
+});
+
+test("the classroom diary stays with coordination and the class coordinator", () => {
+  const roles = ["COORDINATION", "CLASS_COORDINATOR", "KITCHEN", "PURCHASING", "RECREATION", "FINANCE", "REGISTRATION", "MONITOR"] as const;
+  for (const role of roles) {
+    const permitido = role === "COORDINATION" || role === "CLASS_COORDINATOR";
+    expect(permits(role, "diary:read")).toBe(permitido);
+    expect(permits(role, "diary:write")).toBe(permitido);
   }
 });
 

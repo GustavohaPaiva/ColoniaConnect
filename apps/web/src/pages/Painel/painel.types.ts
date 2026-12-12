@@ -21,3 +21,19 @@ export type AtividadeFormulario = {
   endTime: string;
   notes: string;
 };
+
+export type AtribuicaoApresentacao = {
+  id: string;
+  date: string;
+  kind: "MUSIC" | "THEATER" | "PRAYER";
+  prayerMoment: "OPENING" | "BREAKFAST" | "LUNCH" | "AFTERNOON_SNACK" | null;
+  classroomId: string | null;
+  classroomName: string | null;
+  freeResponsible: string | null;
+};
+
+export type TurmaPainel = {
+  id: string;
+  name: string;
+  minAge: number | null;
+};

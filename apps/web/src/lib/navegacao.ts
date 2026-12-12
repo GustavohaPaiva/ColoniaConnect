@@ -45,13 +45,7 @@ export const navegacaoPorPapel: Record<string, IdModulo[]> = {
     "tasks",
     "reports",
   ],
-  KITCHEN: [
-    "home",
-    "kitchen",
-    "attendance",
-    "schedule",
-    "tasks",
-  ],
+  KITCHEN: ["home", "kitchen", "attendance", "schedule", "tasks"],
   PURCHASING: ["home", "finance", "attendance", "schedule", "tasks"],
   RECREATION: ["home", "attendance", "schedule", "tasks"],
   FINANCE: [
@@ -88,7 +82,8 @@ export const descricoesModulo: Record<IdModulo, string> = {
     "Consulte os cadastros permanentes e registre matrículas na edição selecionada. A confirmação da participação acontece depois.",
   enrollment:
     "Visualize e acompanhe as turmas da Colônia de Férias e a situação das matrículas em cada edição.",
-  attendance: "Registre as presenças e acompanhe a participação de cada turma.",
+  attendance:
+    "Acompanhe a chamada das turmas, a presença das equipes e os visitantes do dia.",
   kitchen:
     "Tudo para planejar as refeições e cuidar das necessidades alimentares.",
   occurrences:
@@ -103,7 +98,8 @@ export const descricoesModulo: Record<IdModulo, string> = {
   reports:
     "Transforme os registros da colônia em informações para acompanhar e compartilhar.",
   password: "A sessão atual será encerrada depois da troca.",
-  editControl: "Cadastre edições, defina a edição em uso nesta sessão e configure os dias de funcionamento.",
+  editControl:
+    "Cadastre edições, defina a edição em uso nesta sessão e configure os dias de funcionamento.",
 };
 
 export const iconesModulo = {
@@ -135,18 +131,18 @@ export const gruposNavegacao: GrupoNavegacao[] = [
     id: "colonia",
     rotulo: "Colônia",
     icone: Trees,
-    itens: ["children", "enrollment", "attendance", "kitchen"],
+    itens: ["children", "enrollment", "attendance"], // "kitchen"
   },
   {
     id: "operacao",
     rotulo: "Operação",
     icone: ListChecks,
-    itens: ["occurrences", "schedule", "tasks"],
+    itens: [], // "occurrences", "tasks"
   },
   {
     id: "gestao",
     rotulo: "Gestão",
     icone: Briefcase,
-    itens: ["finance", "sponsors", "people", "reports", "editControl"],
+    itens: ["people", "editControl"], // "finance", "sponsors", "reports"
   },
 ];

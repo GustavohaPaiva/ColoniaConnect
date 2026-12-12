@@ -132,6 +132,7 @@ integration("operational rules hold across roles, capacity and closures", async 
     ] });
     await db.medication.create({ data: { childId: present.json().childId, name: "DIPIRONA-TESTE", dose: "1 ml", period: "5 dias", schedule: "12h", instructions: "Conforme o responsável" } });
     const day = "2027-01-16";
+    await db.editionOperatingDay.create({ data: { editionId: edition.id, date: new Date(`${day}T00:00:00.000Z`) } });
     expect((await put(`editions/${edition.id}/calls/${six.id}`, { date: day, marks: [
       { enrollmentId: otherEnrollment.id, status: "PRESENT" },
       { enrollmentId: presentEnrollment.id, status: "PRESENT" }, { enrollmentId: absentEnrollment.id, status: "ABSENT" },
@@ -162,6 +163,105 @@ integration("operational rules hold across roles, capacity and closures", async 
     expect((await put(`editions/${edition.id}/staff`, { date: day, marks: [{ volunteerId: monitor.id, status: "PRESENT" }, { volunteerId: monitor.id, status: "PRESENT" }] }, kitchenSession)).statusCode).toBe(204);
     expect(await db.staffAttendance.count({ where: { editionId: edition.id, volunteerId: monitor.id, status: "PRESENT" } })).toBe(1);
 
+    const foraDoDia = "2027-01-17";
+    expect((await put(`editions/${edition.id}/calls/${six.id}`, { date: foraDoDia, marks: [{ enrollmentId: presentEnrollment.id, status: "ABSENT" }] }, leadSix)).statusCode).toBe(400);
+    expect((await put(`editions/${edition.id}/staff`, { date: foraDoDia, marks: [{ volunteerId: monitor.id, status: "ABSENT" }] }, kitchenSession)).statusCode).toBe(400);
+    expect((await put(`editions/${edition.id}/visitors`, { date: foraDoDia, count: 2 }, coord)).statusCode).toBe(400);
+    expect((await get(`editions/${edition.id}/calls?date=${foraDoDia}`, coord)).statusCode).toBe(200);
+    expect((await db.attendance.findUnique({ where: { enrollmentId_date: { enrollmentId: presentEnrollment.id, date: new Date(`${day}T00:00:00.000Z`) } } }))?.status).toBe("PRESENT");
+
+    const eventos = (await get(`editions/${edition.id}/calls?date=${day}`, leadSix)).json().calls[0].events.map((evento: { action: string }) => evento.action);
+    expect(eventos).toEqual(expect.arrayContaining(["closed", "reopened"]));
+    const chamadasOito = await get(`editions/${edition.id}/calls?date=${day}`, leadEight);
+    expect(chamadasOito.json().calls.map((item: { id: string }) => item.id)).toEqual([eight.id]);
+    expect(JSON.stringify(chamadasOito.json())).not.toContain("Lia Ferreira Gomes");
+    expect((await put(`editions/${edition.id}/calls/${eight.id}`, { date: day, marks: [{ enrollmentId: firstEnrollment.id, status: "ABSENT" }] }, leadSix)).statusCode).toBe(403);
+    expect(await db.attendance.count({ where: { enrollmentId: firstEnrollment.id } })).toBe(0);
+    expect((await get(`editions/${edition.id}/calls?date=${day}`, kitchenSession)).statusCode).toBe(403);
+
+    const equipeCozinha = await get(`editions/${edition.id}/staff?date=${day}`, kitchenSession);
+    expect(equipeCozinha.json().people.map((pessoa: { name: string }) => pessoa.name)).toContain("Monitor da Cozinha");
+    expect(equipeCozinha.json().people.every((pessoa: { team: string | null }) => pessoa.team === "Cozinha")).toBe(true);
+    expect(equipeCozinha.json().people.some((pessoa: { name: string }) => pessoa.name === "Coordenador Seis")).toBe(false);
+    const equipeSala = await get(`editions/${edition.id}/staff?date=${day}`, leadSix);
+    expect(equipeSala.json().people.some((pessoa: { name: string }) => pessoa.name === "Coordenador Seis")).toBe(true);
+    expect(equipeSala.json().people.some((pessoa: { volunteerId: string }) => pessoa.volunteerId === monitor.id)).toBe(false);
+    const equipeFinanceiro = await get(`editions/${edition.id}/staff?date=${day}`, financeSession);
+    expect(equipeFinanceiro.json().people.every((pessoa: { team: string | null }) => pessoa.team === "Financeiro")).toBe(true);
+    expect((await put(`editions/${edition.id}/staff`, { date: day, marks: [{ volunteerId: monitor.id, status: "ABSENT" }] }, leadSix)).statusCode).toBe(403);
+    expect((await put(`editions/${edition.id}/staff`, { date: day, marks: [{ volunteerId: roomSix.volunteerId, status: "PRESENT" }] }, kitchenSession)).statusCode).toBe(403);
+    expect((await get(`editions/${edition.id}/staff?date=${day}`, coord)).json().people.some((pessoa: { volunteerId: string }) => pessoa.volunteerId === monitor.id)).toBe(true);
+
+    const semSala = await user("sem-sala", "Coordenador Sem Sala");
+    await db.editionAssignment.create({ data: { editionId: edition.id, volunteerId: semSala.volunteerId, role: "CLASS_COORDINATOR" } });
+    const sessaoSemSala = await login(semSala.username);
+    const chamadaSolta = await get(`editions/${edition.id}/calls?date=${day}`, sessaoSemSala);
+    expect(chamadaSolta.statusCode).toBe(200);
+    expect(chamadaSolta.json().calls).toEqual([]);
+    expect(JSON.stringify(chamadaSolta.json())).not.toContain("Lia Ferreira Gomes");
+    expect((await put(`editions/${edition.id}/calls/${six.id}`, { date: day, marks: [{ enrollmentId: presentEnrollment.id, status: "ABSENT" }] }, sessaoSemSala)).statusCode).toBe(403);
+    expect((await get(`editions/${edition.id}/staff?date=${day}`, sessaoSemSala)).json().people).toEqual([]);
+    expect((await get(`editions/${edition.id}/reports/attendance?format=csv&date=${day}`, sessaoSemSala)).statusCode).toBe(403);
+    const semEquipe = await user("sem-equipe", "Cozinha Sem Equipe");
+    await db.editionAssignment.create({ data: { editionId: edition.id, volunteerId: semEquipe.volunteerId, role: "KITCHEN" } });
+    const sessaoSemEquipe = await login(semEquipe.username);
+    expect((await get(`editions/${edition.id}/staff?date=${day}`, sessaoSemEquipe)).json().people).toEqual([]);
+    expect((await put(`editions/${edition.id}/staff`, { date: day, marks: [{ volunteerId: monitor.id, status: "ABSENT" }] }, sessaoSemEquipe)).statusCode).toBe(403);
+    expect((await get(`editions/${edition.id}/calls?date=${day}`, sessaoSemEquipe)).statusCode).toBe(403);
+
+    expect((await put(`editions/${edition.id}/visitors`, { date: day, count: 4 }, coord)).statusCode).toBe(204);
+    expect((await put(`editions/${edition.id}/visitors`, { date: day, count: 1 }, leadSix)).statusCode).toBe(403);
+    expect((await put(`editions/${edition.id}/visitors`, { date: day, count: 1 }, kitchenSession)).statusCode).toBe(403);
+    expect((await get(`editions/${edition.id}/calls?date=${day}`, coord)).json().visitors).toBe(4);
+    expect((await get(`editions/${edition.id}/calls?date=${day}`, leadSix)).json().visitors).toBeNull();
+
+    await db.editionOperatingDay.delete({ where: { editionId_date: { editionId: edition.id, date: new Date(`${day}T00:00:00.000Z`) } } });
+    const historico = await get(`editions/${edition.id}/calls?date=${day}`, coord);
+    expect(historico.statusCode).toBe(200);
+    expect(historico.json().calls.find((item: { id: string }) => item.id === six.id).children).toEqual(expect.arrayContaining([expect.objectContaining({ name: "Lia Ferreira Gomes", status: "PRESENT" })]));
+    expect((await put(`editions/${edition.id}/calls/${six.id}`, { date: day, marks: [{ enrollmentId: presentEnrollment.id, status: "ABSENT" }] }, leadSix)).statusCode).toBe(400);
+    expect((await post(`editions/${edition.id}/calls/${six.id}/close`, { date: day }, leadSix)).statusCode).toBe(400);
+    expect(await db.attendance.count({ where: { enrollmentId: presentEnrollment.id, status: "PRESENT" } })).toBe(1);
+    expect(await db.visitorDay.findUnique({ where: { editionId_date: { editionId: edition.id, date: new Date(`${day}T00:00:00.000Z`) } } })).toMatchObject({ count: 4 });
+    await db.editionOperatingDay.create({ data: { editionId: edition.id, date: new Date(`${day}T00:00:00.000Z`) } });
+
+    expect((await post(`editions/${edition.id}/calls/${six.id}/close`, { date: day }, leadSix)).statusCode).toBe(204);
+    const cozinhaAntes = await get(`editions/${edition.id}/kitchen?date=${day}`, kitchenSession);
+    const novoNome = `Novo Depois ${suffix}`;
+    const novo = await enroll(coord, novoNome, "2021-01-16");
+    const novoEnrollment = await db.enrollment.findFirstOrThrow({ where: { childId: novo.json().childId } });
+    expect((await post(`editions/${edition.id}/enrollments/${novoEnrollment.id}/confirm`, {}, coord)).statusCode).toBe(204);
+    const cozinhaDepois = await get(`editions/${edition.id}/kitchen?date=${day}`, kitchenSession);
+    expect(cozinhaDepois.json().headcount.childrenPresent).toBe(cozinhaAntes.json().headcount.childrenPresent);
+    expect(JSON.stringify(cozinhaDepois.json())).not.toContain(novoNome);
+    expect(cozinhaDepois.json().headcount.childrenPartial).toBe(true);
+    const salaSeis = await get(`editions/${edition.id}/calls?date=${day}`, leadSix);
+    expect(salaSeis.json().calls).toHaveLength(1);
+    expect(salaSeis.json().calls[0]).toMatchObject({ closed: true, complete: false, concluded: false, inconsistent: true });
+    expect(salaSeis.json().calls[0].unmarked).toBeGreaterThan(0);
+    expect((await put(`editions/${edition.id}/calls/${six.id}`, { date: day, marks: [{ enrollmentId: novoEnrollment.id, status: "PRESENT" }] }, leadSix)).statusCode).toBe(409);
+    expect((await db.attendance.findUnique({ where: { enrollmentId_date: { enrollmentId: presentEnrollment.id, date: new Date(`${day}T00:00:00.000Z`) } } }))?.status).toBe("PRESENT");
+    expect(await db.attendance.count({ where: { enrollmentId: novoEnrollment.id } })).toBe(0);
+
+    const fichaLia = await get(`editions/${edition.id}/children/${present.json().childId}`, coord);
+    const fichaDiego = await get(`editions/${edition.id}/children/${absent.json().childId}`, coord);
+    expect(fichaLia.json().history.find((item: { edition: { id: string } }) => item.edition.id === edition.id).attendance).toBe(1);
+    expect(fichaDiego.json().history.find((item: { edition: { id: string } }) => item.edition.id === edition.id).attendance).toBe(0);
+    const relatorioSala = await get(`editions/${edition.id}/reports/attendance?format=csv&date=${day}`, leadSix);
+    expect(relatorioSala.statusCode).toBe(200);
+    expect(relatorioSala.body).toContain("Lia Ferreira Gomes");
+    expect(relatorioSala.body).toContain("Presente");
+    expect(relatorioSala.body).toContain(novoNome);
+    expect(relatorioSala.body).toContain("Não marcado");
+    expect(relatorioSala.body).not.toContain("Bruno Alves Costa");
+    const relatorioOito = await get(`editions/${edition.id}/reports/attendance?format=csv&date=${day}`, leadEight);
+    expect(relatorioOito.body).not.toContain("Lia Ferreira Gomes");
+    expect(relatorioOito.body).toContain("Bruno Alves Costa");
+    expect((await get(`editions/${edition.id}/reports/attendance?format=csv&date=${day}&classroomId=${eight.id}`, leadSix)).statusCode).toBe(403);
+    const relatorioPdf = await get(`editions/${edition.id}/reports/attendance?format=pdf&date=${day}`, coord);
+    expect(relatorioPdf.statusCode).toBe(200);
+    expect(String(relatorioPdf.headers["content-type"])).toContain("pdf");
+
     for (const cookie of [leadSix, leadEight, kitchenSession, purchasingSession, financeSession]) {
       expect((await post(`editions/${edition.id}/activities`, { title: "Atividade de outro perfil", date: day, startTime: "09:00", endTime: "10:00" }, cookie)).statusCode).toBe(403);
     }
@@ -172,22 +272,34 @@ integration("operational rules hold across roles, capacity and closures", async 
     expect((await post(`editions/${edition.id}/activities`, { title: "Gincana geral", date: day, startTime: "09:00", endTime: "10:00", classroomIds: [six.id] }, coord)).statusCode).toBe(201);
     expect((await db.activity.findUniqueOrThrow({ where: { id: local.id } })).startTime).toBe("09:00");
     expect(await db.notification.count({ where: { userId: roomSix.id, kind: "schedule.conflict" } })).toBe(1);
-    const created = await post(`editions/${edition.id}/activities`, { title: "Chegada", date: day, startTime: "08:00", wholeEdition: true, notes: "Recepção na entrada" }, coord);
+    const created = await post(`editions/${edition.id}/activities`, { title: "Chegada", date: day, startTime: "08:00", endTime: "08:40", wholeEdition: true, notes: "Recepção na entrada" }, coord);
     expect(created.statusCode).toBe(201);
+    const semTermino = await post(`editions/${edition.id}/activities`, { title: "Sem término", date: day, startTime: "08:00", wholeEdition: true }, coord);
+    expect(semTermino.statusCode).toBe(400);
+    expect(semTermino.json().message).toMatch(/término/i);
+    expect((await post(`editions/${edition.id}/activities`, { title: "Término igual", date: day, startTime: "08:00", endTime: "08:00", wholeEdition: true }, coord)).statusCode).toBe(400);
     expect((await post(`editions/${edition.id}/activities`, { title: "Horário inválido", date: day, startTime: "11:00", endTime: "10:00", wholeEdition: true }, coord)).statusCode).toBe(400);
-    expect((await post(`editions/${edition.id}/activities`, { title: "Fora da edição", date: "2026-12-01", startTime: "08:00", wholeEdition: true }, coord)).statusCode).toBe(400);
+    expect((await post(`editions/${edition.id}/activities`, { title: "Fora da edição", date: "2026-12-01", startTime: "08:00", endTime: "09:00", wholeEdition: true }, coord)).statusCode).toBe(400);
+    const legado = await db.activity.create({ data: {
+      editionId: edition.id, title: "Registro antigo", date: new Date(`${day}T00:00:00.000Z`), startTime: "07:30", endTime: null,
+      origin: "GENERAL", wholeEdition: true, createdById: coordination.id,
+    } });
+    const legadoLista = await get(`editions/${edition.id}/activities?date=${day}`, coord);
+    expect(legadoLista.json().activities.find((item: { title: string }) => item.title === "Registro antigo")).toMatchObject({ startTime: "07:30", endTime: null });
+    await db.activity.delete({ where: { id: legado.id } });
     const kitchenList = await get(`editions/${edition.id}/activities?date=${day}`, kitchenSession);
     expect(kitchenList.json().activities.map((item: { title: string }) => item.title)).toEqual(["Chegada", "Gincana geral"]);
-    expect(kitchenList.json().activities[0]).toMatchObject({ startTime: "08:00", endTime: null, notes: "Recepção na entrada" });
+    expect(kitchenList.json().activities[0]).toMatchObject({ startTime: "08:00", endTime: "08:40", notes: "Recepção na entrada" });
     expect((await get(`editions/${edition.id}/activities?date=${day}`, leadSix)).json().activities.map((item: { title: string }) => item.title)).toEqual(["Chegada", "Gincana geral", "Roda da sala"]);
     const patch = (path: string, payload: object, cookie: string) => app.inject({ method: "PATCH", url: `/api/v1/${path}`, headers: { origin, cookie, "content-type": "application/json" }, payload });
     const remove = (path: string, cookie: string) => app.inject({ method: "DELETE", url: `/api/v1/${path}`, headers: { origin, cookie } });
-    expect((await patch(`editions/${edition.id}/activities/${created.json().id}`, { title: "Chegada alterada", date: day, startTime: "08:15", notes: "Nova recepção" }, leadSix)).statusCode).toBe(403);
-    expect((await patch(`editions/${edition.id}/activities/${created.json().id}`, { title: "Chegada alterada", date: day, startTime: "08:15", notes: "Nova recepção" }, coord)).statusCode).toBe(204);
-    expect((await get(`editions/${edition.id}/activities?date=${day}`, financeSession)).json().activities[0]).toMatchObject({ title: "Chegada alterada", startTime: "08:15", notes: "Nova recepção" });
+    expect((await patch(`editions/${edition.id}/activities/${created.json().id}`, { title: "Chegada alterada", date: day, startTime: "08:15", endTime: "09:00", notes: "Nova recepção" }, leadSix)).statusCode).toBe(403);
+    expect((await patch(`editions/${edition.id}/activities/${created.json().id}`, { title: "Chegada alterada", date: day, startTime: "08:15", notes: "Nova recepção" }, coord)).statusCode).toBe(400);
+    expect((await patch(`editions/${edition.id}/activities/${created.json().id}`, { title: "Chegada alterada", date: day, startTime: "08:15", endTime: "09:00", notes: "Nova recepção" }, coord)).statusCode).toBe(204);
+    expect((await get(`editions/${edition.id}/activities?date=${day}`, financeSession)).json().activities[0]).toMatchObject({ title: "Chegada alterada", startTime: "08:15", endTime: "09:00", notes: "Nova recepção" });
     const elsewhere = await db.edition.create({ data: { name: `Outra ${suffix}`, year: 2026, status: "ACTIVE", startDate: new Date("2026-01-10"), endDate: new Date("2026-01-20"), ageReferenceDate: new Date("2026-01-10") } });
     await db.editionAssignment.create({ data: { editionId: elsewhere.id, volunteerId: coordination.volunteerId, role: "COORDINATION" } });
-    expect((await patch(`editions/${elsewhere.id}/activities/${created.json().id}`, { title: "Não vaza", date: "2026-01-10", startTime: "08:00" }, coord)).statusCode).toBe(404);
+    expect((await patch(`editions/${elsewhere.id}/activities/${created.json().id}`, { title: "Não vaza", date: "2026-01-10", startTime: "08:00", endTime: "09:00" }, coord)).statusCode).toBe(404);
     expect((await get(`editions/${elsewhere.id}/activities?date=2026-01-10`, coord)).json().activities).toEqual([]);
     expect((await remove(`editions/${elsewhere.id}/activities/${created.json().id}`, coord)).statusCode).toBe(404);
     expect((await remove(`editions/${edition.id}/activities/${created.json().id}`, kitchenSession)).statusCode).toBe(403);

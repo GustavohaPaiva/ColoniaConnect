@@ -1,58 +1,122 @@
 import { useState } from "react";
-import { roleLabels } from "@colonia/shared";
-import { Button } from "@/components/ui/button";
-import { Entrada } from "@/components/ui/Entrada";
 import { Alerta } from "@/components/ui/Alerta";
-import { Aviso } from "@/components/ui/Aviso";
-import { Campo } from "@/components/ui/Campo";
-import { CampoDia } from "@/components/ui/CampoDia";
 import { EstadoConsulta } from "@/components/ui/EstadoConsulta";
+import { Vazio } from "@/components/ui/Vazio";
 import { useRecurso } from "@/hooks/useRecurso";
-import { mensagemDeErro } from "@/lib/erros";
-import { enviarFormulario } from "@/lib/formulario";
-import { encerrarChamada, listarChamadas, listarEquipeDia, marcarChamada, marcarEquipe, reabrirChamada, salvarVisitantes } from "./chamada.api";
 import type { PropriedadesPagina } from "@/types/pagina";
+import {
+  diaPermiteRegistro,
+  podeAcompanharCriancas,
+  podeAcompanharEquipe,
+  podeRegistrarVisitantes,
+  resumirChamadas,
+  resumirEquipe,
+  semTurmaVinculada,
+} from "./chamada.apresentacao";
+import { encerrarChamada, listarChamadas, listarEquipeDia, marcarChamada, marcarEquipe, reabrirChamada, salvarVisitantes } from "./chamada.api";
+import type { RespostaChamadas, RespostaEquipe } from "./chamada.types";
+import { CartaoApresentacao } from "./components/CartaoApresentacao";
+import { ChamadaEquipe } from "./components/ChamadaEquipe";
+import { DetalheChamadaTurma } from "./components/DetalheChamadaTurma";
+import { LinhaChamadaTurma } from "./components/LinhaChamadaTurma";
+import { GradeIndicadores } from "./components/GradeIndicadores";
+import { RegistroVisitantes } from "./components/RegistroVisitantes";
+import { SeletorDiaChamada } from "./components/SeletorDiaChamada";
+
+const semChamadas: RespostaChamadas = { date: "", calls: [], visitors: null };
+const semEquipe: RespostaEquipe = { date: "", present: 0, unmarked: 0, people: [] };
 
 export function Chamada({ edicao, dia, definirDia }: PropriedadesPagina) {
-  const chamadas = useRecurso(() => listarChamadas(edicao.id, dia), [edicao.id, dia]);
-  const equipe = useRecurso(() => listarEquipeDia(edicao.id, dia), [edicao.id, dia]);
-  const [visitantes, setVisitantes] = useState("");
-  const [justificativa, setJustificativa] = useState("");
-  const [erro, setErro] = useState("");
-  const [aviso, setAviso] = useState("");
-  const [enviandoVisitantes, setEnviandoVisitantes] = useState(false);
-  async function registrar(pedido: Promise<unknown>) {
-    setErro(""); try { await pedido; setAviso("Presença registrada."); chamadas.recarregar(); equipe.recarregar(); } catch (motivo) { setErro(mensagemDeErro(motivo)); }
-  }
-  return <div className="grid gap-4">
-    <CampoDia valor={dia} minimo={edicao.startDate} maximo={edicao.endDate} aoMudar={definirDia} />
-    {erro && <Alerta>{erro}</Alerta>}{aviso && <Aviso>{aviso}</Aviso>}
-    <EstadoConsulta erro={chamadas.erro} carregando={chamadas.carregando} rotulo="Carregando chamada…">{chamadas.dados?.calls.map((chamada) => <section key={String(chamada.id)} className="rounded-[21px] border border-[#e2e9f1] bg-card p-[25px] shadow-[0_2px_4px_#223b5b05] max-md:p-[19px]">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edf1f6] pb-[17px]"><h2 className="text-xl font-bold tracking-[-0.45px] text-[#344b65]">{String(chamada.name)}</h2><p className="text-sm">{chamada.closed ? "Encerrada" : "Aberta"} · {String(chamada.unmarked)} sem marcação</p></header>
-      <ul className="mt-3 grid gap-2">{(chamada.children as Array<Record<string, string | null>>).map((crianca) => <li key={String(crianca.enrollmentId)} className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edf1f6] py-[13px] text-xs"><span>{crianca.name}</span><span className="flex gap-2"><Button variant={crianca.status === "PRESENT" ? "default" : "outline"} disabled={Boolean(chamada.closed) || edicao.readOnly} onClick={() => registrar(marcarChamada(edicao.id, chamada.id, dia, crianca.enrollmentId, "PRESENT"))}>Presente</Button><Button variant={crianca.status === "ABSENT" ? "default" : "outline"} disabled={Boolean(chamada.closed) || edicao.readOnly} onClick={() => registrar(marcarChamada(edicao.id, chamada.id, dia, crianca.enrollmentId, "ABSENT"))}>Ausente</Button></span></li>)}</ul>
-      {!edicao.readOnly && !chamada.closed && <Button className="mt-3" onClick={() => encerrarChamada(edicao.id, chamada.id, dia).then(() => { setAviso("Chamada encerrada."); chamadas.recarregar(); }).catch((motivo) => setErro(mensagemDeErro(motivo)))}>Encerrar chamada</Button>}
-      {!edicao.readOnly && Boolean(chamada.closed) && <FormularioReabertura valor={justificativa} aoMudar={setJustificativa} aoEnviar={() => reabrirChamada(edicao.id, chamada.id, dia, justificativa)} definirErro={setErro} definirAviso={setAviso} />}
-    </section>)}</EstadoConsulta>
-    <section className="rounded-[21px] border border-[#e2e9f1] bg-card p-[25px] shadow-[0_2px_4px_#223b5b05] max-md:p-[19px]"><h2 className="text-xl font-bold tracking-[-0.45px] text-[#344b65]">Equipe</h2><p className="text-sm">Presentes marcados: {equipe.dados?.present ?? "…"} · Sem marcação: {equipe.dados?.unmarked ?? "…"}. O total não é lançado de novo à parte.</p>
-      <ul className="mt-3 grid gap-2">{equipe.dados?.people.map((pessoa) => <li key={String(pessoa.volunteerId)} className="flex flex-wrap justify-between gap-2"><span>{pessoa.name} · {roleLabels[String(pessoa.role)] ?? pessoa.role}</span><span className="flex gap-2"><Button variant="outline" disabled={edicao.readOnly} onClick={() => registrar(marcarEquipe(edicao.id, dia, pessoa.volunteerId, "PRESENT"))}>Presente</Button><Button variant="outline" disabled={edicao.readOnly} onClick={() => registrar(marcarEquipe(edicao.id, dia, pessoa.volunteerId, "ABSENT"))}>Ausente</Button></span></li>)}</ul>
-    </section>
-    {edicao.role === "COORDINATION" && <form className="rounded-[21px] border border-[#e2e9f1] bg-card p-[25px] shadow-[0_2px_4px_#223b5b05] max-md:p-[19px]" onSubmit={(evento) => enviarFormulario(evento, () => salvarVisitantes(edicao.id, dia, Number(visitantes)), setErro, setAviso, "Visitantes informados.", setEnviandoVisitantes)}>
-      <Campo rotulo="Visitantes no dia, sem cadastro nominal"><Entrada inputMode="numeric" value={visitantes} onChange={(evento) => setVisitantes(evento.target.value)} /></Campo>
-      <Button className="mt-3" type="submit" loading={enviandoVisitantes}>Salvar visitantes</Button>
-    </form>}
-  </div>;
-}
+  const veCriancas = podeAcompanharCriancas(edicao.role);
+  const veEquipe = podeAcompanharEquipe(edicao.role);
+  const chamadas = useRecurso(
+    () => veCriancas ? listarChamadas(edicao.id, dia) : Promise.resolve({ ...semChamadas, date: dia }),
+    [edicao.id, dia, veCriancas],
+  );
+  const equipe = useRecurso(
+    () => veEquipe ? listarEquipeDia(edicao.id, dia) : Promise.resolve({ ...semEquipe, date: dia }),
+    [edicao.id, dia, veEquipe],
+  );
+  const lista = chamadas.dados?.calls ?? [];
+  const resumo = chamadas.dados ? resumirChamadas(lista) : null;
+  const pessoas = equipe.dados?.people ?? [];
+  const resumoEquipe = equipe.dados ? resumirEquipe(pessoas) : null;
+  const [turmaAberta, setTurmaAberta] = useState<string | null>(null);
+  const [linhaEmFoco, setLinhaEmFoco] = useState<string | null>(null);
+  const chamadaAberta = lista.find((chamada) => chamada.id === turmaAberta) ?? null;
+  const podeRegistrar = !edicao.readOnly && diaPermiteRegistro(edicao.operatingDays, dia);
+  const carregandoChamadas = chamadas.carregando && !chamadas.dados;
+  const carregandoEquipe = equipe.carregando && !equipe.dados;
+  const carregandoDestaque = veCriancas ? carregandoChamadas : carregandoEquipe;
 
-function FormularioReabertura({ valor, aoMudar, aoEnviar, definirErro, definirAviso }: {
-  valor: string;
-  aoMudar: (valor: string) => void;
-  aoEnviar: () => Promise<unknown>;
-  definirErro: (valor: string) => void;
-  definirAviso: (valor: string) => void;
-}) {
-  const [enviando, setEnviando] = useState(false);
-  return <form className="mt-3 grid gap-2" onSubmit={(evento) => enviarFormulario(evento, async () => { await aoEnviar(); }, definirErro, definirAviso, "Chamada reaberta.", setEnviando)}>
-    <Campo rotulo="Justificativa da reabertura"><Entrada value={valor} onChange={(evento) => aoMudar(evento.target.value)} /></Campo>
-    <Button type="submit" loading={enviando}>Reabrir</Button>
-  </form>;
+  return (
+    <div className="grid gap-4">
+      <CartaoApresentacao papel={edicao.role} carregando={carregandoDestaque} resumo={resumo} presentesEquipe={resumoEquipe?.presentes ?? null} />
+      <SeletorDiaChamada diasOficiais={edicao.operatingDays} dia={dia} aoMudar={definirDia} />
+      {veCriancas ? (
+        <EstadoConsulta erro={chamadas.erro} carregando={carregandoChamadas} rotulo="Carregando as chamadas…">
+          {resumo ? (
+            <div className="grid gap-4">
+              <GradeIndicadores itens={[
+                { rotulo: "Turmas encerradas", valor: String(resumo.encerradas) },
+                { rotulo: "Turmas pendentes", valor: String(resumo.pendentes) },
+                { rotulo: "Crianças presentes", valor: String(resumo.presentes) },
+                { rotulo: "Crianças ausentes", valor: String(resumo.ausentes) },
+                { rotulo: "Crianças sem marcação", valor: String(resumo.semMarcacao) },
+              ]} />
+              {resumo.inconsistentes > 0 ? (
+                <Alerta>
+                  {resumo.inconsistentes === 1
+                    ? "Uma turma está com a chamada encerrada e uma matrícula confirmada depois. A chamada permanece fechada até a reabertura."
+                    : `${resumo.inconsistentes} turmas estão com a chamada encerrada e matrícula confirmada depois. As chamadas permanecem fechadas até a reabertura.`}
+                </Alerta>
+              ) : null}
+              {semTurmaVinculada(edicao.role, edicao.classroomId) ? (
+                <Vazio>Nenhuma turma está vinculada à sua conta. As chamadas das outras turmas não são exibidas.</Vazio>
+              ) : chamadaAberta ? (
+                <DetalheChamadaTurma
+                  chamada={chamadaAberta}
+                  rotuloVoltar="Voltar às chamadas"
+                  aoFechar={() => {
+                    setLinhaEmFoco(chamadaAberta.id);
+                    setTurmaAberta(null);
+                  }}
+                  podeRegistrar={podeRegistrar}
+                  podeReabrir={podeRegistrar}
+                  aoMarcar={(enrollmentId, status) => marcarChamada(edicao.id, chamadaAberta.id, dia, enrollmentId, status).then(() => { chamadas.recarregar(); })}
+                  aoEncerrar={() => encerrarChamada(edicao.id, chamadaAberta.id, dia).then(() => { chamadas.recarregar(); })}
+                  aoReabrir={(justificativa) => reabrirChamada(edicao.id, chamadaAberta.id, dia, justificativa).then(() => { chamadas.recarregar(); })}
+                />
+              ) : lista.length ? (
+                <div className="grid gap-2">
+                  {lista.map((chamada) => (
+                    <LinhaChamadaTurma key={chamada.id} chamada={chamada} focar={linhaEmFoco === chamada.id} aoAbrir={() => { setLinhaEmFoco(null); setTurmaAberta(chamada.id); }} />
+                  ))}
+                </div>
+              ) : <Vazio>Nenhuma turma para chamar neste dia.</Vazio>}
+            </div>
+          ) : null}
+        </EstadoConsulta>
+      ) : null}
+      {veEquipe ? (
+        <EstadoConsulta erro={equipe.erro} carregando={carregandoEquipe} rotulo="Carregando a equipe…">
+          {equipe.dados ? (
+            <ChamadaEquipe
+              papel={edicao.role}
+              pessoas={pessoas}
+              podeRegistrar={podeRegistrar}
+              aoMarcar={(volunteerId, status) => marcarEquipe(edicao.id, dia, volunteerId, status).then(() => { equipe.recarregar(); })}
+            />
+          ) : null}
+        </EstadoConsulta>
+      ) : null}
+      {podeRegistrarVisitantes(edicao.role) ? (
+        <RegistroVisitantes
+          quantidadeAtual={chamadas.dados?.visitors ?? null}
+          podeSalvar={podeRegistrar}
+          aoSalvar={(quantidade) => salvarVisitantes(edicao.id, dia, quantidade).then(() => { chamadas.recarregar(); })}
+        />
+      ) : null}
+    </div>
+  );
 }

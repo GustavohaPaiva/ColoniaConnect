@@ -447,6 +447,7 @@ export function registerWork(app: FastifyInstance, db: PrismaClient, access: Acc
     const scope = await access.requireEdition(request, reply, params.editionId, permission, false);
     if (!scope) return;
     if (scope.role === "CLASS_COORDINATOR" && query.classroomId && query.classroomId !== scope.classroomId) return reply.code(403).send({ message: "Acesso indisponível." });
+    if (params.kind === "attendance" && scope.role === "CLASS_COORDINATOR" && !scope.classroomId) return reply.code(403).send({ message: "Acesso indisponível." });
     const classroomId = scope.role === "CLASS_COORDINATOR" ? scope.classroomId : query.classroomId;
     const rows = await reportRows(db, scope, params.kind, query.date, classroomId);
     const filename = `${params.kind}-${scope.edition.year}.${query.format === "pdf" ? "pdf" : "csv"}`;

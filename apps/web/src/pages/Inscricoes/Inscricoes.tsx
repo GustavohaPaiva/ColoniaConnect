@@ -15,14 +15,14 @@ import { ListaMatriculas } from "./components/ListaMatriculas";
 import { useEnderecoTurma } from "./hooks/useEnderecoTurma";
 import { executarAcaoInscricao, listarInscricoes, listarTurmasInscricao } from "./inscricoes.api";
 
-export function Inscricoes({ edicao, edicoes = [], aoEscolherEdicao }: PropriedadesPagina) {
-  return <TelaInscricoes key={edicao.id} edicao={edicao} edicoes={edicoes} aoEscolherEdicao={aoEscolherEdicao} />;
+export function Inscricoes({ edicao, dia, definirDia, edicoes = [], aoEscolherEdicao }: PropriedadesPagina) {
+  return <TelaInscricoes key={edicao.id} edicao={edicao} dia={dia} definirDia={definirDia} edicoes={edicoes} aoEscolherEdicao={aoEscolherEdicao} />;
 }
 
-function TelaInscricoes({ edicao, edicoes = [], aoEscolherEdicao }: Pick<PropriedadesPagina, "edicao" | "edicoes" | "aoEscolherEdicao">) {
+function TelaInscricoes({ edicao, dia, definirDia, edicoes = [], aoEscolherEdicao }: Pick<PropriedadesPagina, "edicao" | "dia" | "definirDia" | "edicoes" | "aoEscolherEdicao">) {
   const endereco = useEnderecoTurma(edicao.id);
   if (endereco.turmaId) {
-    return <DetalheTurma key={endereco.turmaId} edicao={edicao} turmaId={endereco.turmaId} aoVoltar={endereco.fechar} />;
+    return <DetalheTurma key={endereco.turmaId} edicao={edicao} turmaId={endereco.turmaId} dia={dia} definirDia={definirDia} aoVoltar={endereco.fechar} />;
   }
   return <ListaInscricoes edicao={edicao} edicoes={edicoes} aoEscolherEdicao={aoEscolherEdicao} aoAbrirTurma={endereco.abrir} />;
 }

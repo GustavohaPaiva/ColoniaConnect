@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { editionCreateSchema } from "@colonia/shared";
+import { EDITION_DEFAULT_NAME, editionCreateSchema } from "@colonia/shared";
 import { Alerta } from "@/components/ui/Alerta";
 import { Campo } from "@/components/ui/Campo";
 import { Entrada } from "@/components/ui/Entrada";
+import { Seletor } from "@/components/ui/Seletor";
 import { Button } from "@/components/ui/button";
 import { mensagemDeErro } from "@/lib/erros";
+import { anosSelecionaveis } from "../edicoes.apresentacao";
 import { criarEdicao } from "../edicoes.api";
 
 export function ModalNovaEdicao({ aoFechar, aoConcluir }: {
@@ -15,8 +17,9 @@ export function ModalNovaEdicao({ aoFechar, aoConcluir }: {
   const descricaoId = useId();
   const dialogo = useRef<HTMLDivElement>(null);
   const envio = useRef(false);
-  const [nome, setNome] = useState("");
-  const [ano, setAno] = useState(String(new Date().getFullYear() + 1));
+  const opcoesAno = anosSelecionaveis().map((valor) => ({ valor: String(valor), rotulo: String(valor) }));
+  const [nome, setNome] = useState(EDITION_DEFAULT_NAME);
+  const [ano, setAno] = useState(opcoesAno[0]?.valor ?? "");
   const [erros, setErros] = useState<Record<string, string>>({});
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -53,7 +56,7 @@ export function ModalNovaEdicao({ aoFechar, aoConcluir }: {
     if (envio.current) return;
     setErro("");
     setErros({});
-    const analisado = editionCreateSchema.safeParse({ name: nome, year: Number(ano) });
+    const analisado = editionCreateSchema.safeParse({ year: Number(ano), name: nome });
     if (!analisado.success) {
       const mapa: Record<string, string> = {};
       for (const issue of analisado.error.issues) {
@@ -93,15 +96,15 @@ export function ModalNovaEdicao({ aoFechar, aoConcluir }: {
             <p className="text-[11px] font-bold tracking-[0.16em] text-brand">NOVA EDIÇÃO</p>
             <h2 id={tituloId} className="mt-1 text-xl font-bold tracking-[-0.4px] text-[#243b56] sm:text-2xl">Criar edição</h2>
             <p id={descricaoId} className="mt-1 max-w-xl text-sm leading-relaxed text-[#5d738c]">
-              Informe o nome e o ano. A edição nasce em preparação e não copia matrículas nem voluntários de outras edições.
+              Informe o nome e o ano. A edição nasce em preparação, sem copiar crianças, matrículas ou voluntários de outras edições.
             </p>
           </header>
           <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
             <Campo rotulo="Nome" erro={erros.name}>
-              <Entrada required aria-required value={nome} onChange={(evento) => setNome(evento.target.value)} placeholder="Colônia de Férias" />
+              <Entrada value={nome} maxLength={120} required onChange={(evento) => setNome(evento.target.value)} />
             </Campo>
             <Campo rotulo="Ano" erro={erros.year}>
-              <Entrada required aria-required inputMode="numeric" value={ano} onChange={(evento) => setAno(evento.target.value.replace(/\D/g, "").slice(0, 4))} />
+              <Seletor valor={ano} aoMudar={setAno} opcoes={opcoesAno} obrigatorio rotuloAcessivel="Ano da edição" />
             </Campo>
             {erro ? <Alerta>{erro}</Alerta> : null}
           </div>

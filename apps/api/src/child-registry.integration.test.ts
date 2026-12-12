@@ -370,3 +370,121 @@ it("persists address and neuro profile, edits them, and keeps them off lists", a
   expect((await ctx.post(`editions/${edition.id}/enrollments/${enrollmentId}/accept`, {}, ctx.coord)).statusCode).toBe(204);
   expect((await ctx.db.enrollment.findUniqueOrThrow({ where: { id: enrollmentId } })).status).toBe("CONFIRMED");
 });
+
+it("removes the child from the system and keeps a sibling who shares the guardian", async () => {
+  const period = {
+    status: "ACTIVE" as const,
+    startDate: new Date(`${reference}T00:00:00.000Z`),
+    endDate: new Date("2027-01-31T00:00:00.000Z"),
+    ageReferenceDate: new Date(`${reference}T00:00:00.000Z`),
+  };
+  const [edition, otherEdition] = await Promise.all([
+    ctx.db.edition.create({ data: { name: `Cancelamento ${ctx.suffix}`, year: 2027, ...period } }),
+    ctx.db.edition.create({ data: { name: `Outra edição ${ctx.suffix}`, year: 2028, ...period } }),
+  ]);
+  const staff = await ctx.db.editionAssignment.findMany({
+    where: { editionId: ctx.editionA, role: { in: ["COORDINATION", "CLASS_COORDINATOR", "KITCHEN"] } },
+    select: { volunteerId: true, role: true, classroom: { select: { ageGroup: true } } },
+  });
+  const coordination = staff.find((item) => item.role === "COORDINATION");
+  const coordinatorEight = staff.find((item) => item.role === "CLASS_COORDINATOR" && item.classroom?.ageGroup === "8");
+  const kitchenStaff = staff.find((item) => item.role === "KITCHEN");
+  expect(coordination && coordinatorEight && kitchenStaff).toBeTruthy();
+  for (const editionId of [edition.id, otherEdition.id]) {
+    await ctx.db.editionAssignment.create({ data: { editionId, volunteerId: coordination!.volunteerId, role: "COORDINATION" } });
+    expect((await ctx.post(`editions/${editionId}/structure`, {}, ctx.coord)).statusCode).toBe(204);
+  }
+  const room = await ctx.room(edition.id, "8");
+  const kitchenTeam = await ctx.db.team.findFirstOrThrow({ where: { editionId: edition.id, name: "Cozinha" } });
+  await ctx.db.editionAssignment.createMany({ data: [
+    { editionId: edition.id, volunteerId: coordinatorEight!.volunteerId, role: "CLASS_COORDINATOR", classroomId: room.id },
+    { editionId: edition.id, volunteerId: kitchenStaff!.volunteerId, role: "KITCHEN", teamId: kitchenTeam.id },
+  ] });
+
+  const fullName = `Lia Cancelada ${ctx.suffix} Souza`;
+  const editedName = `Lia Preservada ${ctx.suffix} Souza`;
+  const birthDate = "2019-01-16";
+  const street = `Rua Cancelamento ${ctx.suffix}`;
+  const description = `Ocorrência preservada ${ctx.suffix}`;
+  const childId = await ctx.enroll(ctx.coord, edition.id, fullName, birthDate);
+  const created = await ctx.get(`editions/${edition.id}/children/${childId}`, ctx.coord);
+  expect(created.statusCode).toBe(200);
+  expect(created.json()).toMatchObject({ fullName, guardians: [expect.objectContaining({ fullName: "Helena Responsavel Silva" })] });
+  const createdHistory = created.json().history.find((item: { edition: { id: string } }) => item.edition.id === edition.id);
+  expect(createdHistory).toMatchObject({ status: "WAITLISTED", classroom: "8 anos" });
+  const enrollmentId = createdHistory.enrollmentId as string;
+
+  expect((await ctx.put(`editions/${edition.id}/children/${childId}/care`, {
+    fullName: editedName,
+    address: { street, neighborhood: "Centro", number: "18" },
+    medications: [{ name: "Dipirona", dose: "1 comprimido", period: "se houver febre", schedule: "8h", instructions: "Avisar a coordenação" }],
+  }, ctx.coord)).statusCode).toBe(204);
+  expect((await ctx.get(`editions/${edition.id}/children/${childId}`, ctx.coord)).json().fullName).toBe(editedName);
+
+  const confirmation = await ctx.post(`editions/${edition.id}/children/${childId}/confirmation`, {}, ctx.coord);
+  expect(confirmation.statusCode, confirmation.body).toBe(204);
+  const confirmed = await ctx.db.enrollment.findUniqueOrThrow({ where: { id: enrollmentId }, include: { classroom: true } });
+  expect(confirmed.status).toBe("CONFIRMED");
+  expect(confirmed.classroom?.name).toBe("8 anos");
+
+  const occurrence = await ctx.post(`editions/${edition.id}/occurrences`, {
+    enrollmentId, type: "BEHAVIOR", level: "GREEN", alertCoordination: false, description,
+  }, ctx.coord);
+  expect(occurrence.statusCode, occurrence.body).toBe(201);
+  await ctx.db.editionOperatingDay.create({ data: { editionId: edition.id, date: new Date(`${reference}T00:00:00.000Z`) } });
+  const marked = await ctx.app.inject({
+    method: "PUT",
+    url: `/api/v1/editions/${edition.id}/calls/${room.id}`,
+    headers: { origin, cookie: ctx.coord, "content-type": "application/json" },
+    payload: { date: reference, marks: [{ enrollmentId, status: "PRESENT" }] },
+  });
+  expect(marked.statusCode, marked.body).toBe(204);
+  const otherChildId = await ctx.enroll(ctx.coord, otherEdition.id, editedName, birthDate, childId);
+  expect(otherChildId).toBe(childId);
+  const siblingName = `Davi Preservado ${ctx.suffix} Lima`;
+  const siblingId = await ctx.enroll(ctx.coord, edition.id, siblingName, "2018-01-16");
+  const guardianId = (await ctx.db.childGuardian.findFirstOrThrow({ where: { childId } })).guardianId;
+  expect(await ctx.db.childGuardian.count({ where: { guardianId, childId: siblingId } })).toBe(1);
+  const remove = (id: string, cookie: string) => ctx.app.inject({
+    method: "DELETE",
+    url: `/api/v1/editions/${edition.id}/children/${id}`,
+    headers: { origin, cookie },
+  });
+
+  for (const cookie of [ctx.leadEight, ctx.kitchen, ""]) {
+    const denied = await remove(childId, cookie);
+    expect([401, 403]).toContain(denied.statusCode);
+  }
+  expect((await remove(randomUUID(), ctx.coord)).statusCode).toBe(404);
+  expect((await ctx.db.enrollment.findUniqueOrThrow({ where: { id: enrollmentId } })).status).toBe("CONFIRMED");
+
+  expect((await remove(childId, ctx.coord)).statusCode).toBe(204);
+  expect((await remove(childId, ctx.coord)).statusCode).toBe(404);
+
+  expect(await ctx.db.child.findUnique({ where: { id: childId } })).toBeNull();
+  expect(await ctx.db.enrollment.count({ where: { childId } })).toBe(0);
+  expect(await ctx.db.occurrence.count({ where: { description } })).toBe(0);
+  expect(await ctx.db.attendance.count({ where: { enrollmentId } })).toBe(0);
+  expect(await ctx.db.attendanceChange.count({ where: { enrollmentId } })).toBe(0);
+  expect(await ctx.db.medication.count({ where: { childId } })).toBe(0);
+  expect(await ctx.db.child.findUnique({ where: { id: siblingId } })).toMatchObject({ fullName: siblingName });
+  expect(await ctx.db.guardian.findUnique({ where: { id: guardianId } })).toBeTruthy();
+  expect(await ctx.db.enrollment.count({ where: { childId: siblingId, editionId: edition.id } })).toBe(1);
+  expect(await ctx.db.auditLog.count({ where: { targetId: childId, action: "child.deleted" } })).toBe(1);
+
+  expect((await ctx.get(`editions/${edition.id}/children/${childId}`, ctx.coord)).statusCode).toBe(404);
+  expect((await ctx.get(`editions/${otherEdition.id}/children/${childId}`, ctx.coord)).statusCode).toBe(404);
+  const calls = await ctx.get(`editions/${edition.id}/calls?date=${reference}`, ctx.coord);
+  expect(calls.statusCode).toBe(200);
+  expect(calls.json().calls.flatMap((call: { children: Array<{ enrollmentId: string; name: string }> }) => call.children).some((item: { name: string }) => item.name === editedName)).toBe(false);
+  const kitchen = await ctx.get(`editions/${edition.id}/kitchen?date=${reference}`, ctx.kitchen);
+  expect(kitchen.statusCode).toBe(200);
+  expect(JSON.stringify(kitchen.json())).not.toContain(editedName);
+  const classroom = await ctx.get(`editions/${edition.id}/classrooms/${room.id}`, ctx.coord);
+  expect(classroom.json().children.some((item: { childId: string }) => item.childId === childId)).toBe(false);
+  expect(classroom.json().confirmed).toBe(0);
+  const registry = await ctx.get(`editions/${edition.id}/children/registry?q=${encodeURIComponent(editedName)}`, ctx.coord);
+  expect(registry.json().items.some((item: { childId: string }) => item.childId === childId)).toBe(false);
+  const siblings = await ctx.get(`editions/${edition.id}/children/registry?q=${encodeURIComponent(siblingName)}`, ctx.coord);
+  expect(siblings.json().items.some((item: { childId: string }) => item.childId === siblingId)).toBe(true);
+});

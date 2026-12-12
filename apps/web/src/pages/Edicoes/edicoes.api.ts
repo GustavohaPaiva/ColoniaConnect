@@ -9,8 +9,12 @@ export function obterEdicao(edicaoId: string) {
   return requisitar<EdicaoDetalhe>(`/editions/${edicaoId}`);
 }
 
-export function criarEdicao(corpo: { name: string; year: number }) {
+export function criarEdicao(corpo: { year: number; name?: string }) {
   return requisitar<{ id: string }>("/editions", { method: "POST", body: corpo });
+}
+
+export function excluirEdicao(edicaoId: string): Promise<void> {
+  return requisitar(`/editions/${edicaoId}`, { method: "DELETE" });
 }
 
 export function ativarEdicao(edicaoId: string) {
@@ -19,10 +23,6 @@ export function ativarEdicao(edicaoId: string) {
 
 export function salvarDiasFuncionamento(edicaoId: string, dates: string[]) {
   return requisitar<{ dates: string[] }>(`/editions/${edicaoId}/operating-days`, { method: "PUT", body: { dates } });
-}
-
-export function excluirEdicao(edicaoId: string) {
-  return requisitar(`/editions/${edicaoId}`, { method: "DELETE" });
 }
 
 export function criarEstruturaEdicao(edicaoId: string) {

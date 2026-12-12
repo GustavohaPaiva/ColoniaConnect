@@ -47,7 +47,7 @@ export function LayoutPrincipal({ recolhida, menuAberto, modulo, modulos, nome, 
     <BarraLateral menuAberto={menuAberto} recolhida={recolhida} modulos={modulos} modulo={modulo} nome={nome} aoAlternarRecolhimento={aoAlternarRecolhimento} aoFecharMenu={aoFecharMenu} aoEscolherModulo={aoEscolherModulo} />
     <div className="min-w-0 flex-[1_1_auto]">
       <Cabecalho aoAbrirMenu={aoAbrirMenu} modulo={modulo} anoEdicao={anoEdicao} somenteLeitura={somenteLeitura} situacaoEdicao={situacaoEdicao} exibirNotas={exibirNotas} aoAlternarNotas={aoAlternarNotas} haNotasPendentes={notas.some(nota => !nota.readAt)} />
-      <main className="mx-auto grid max-w-[1600px] content-start gap-[21px] px-[17px] pt-4 pb-[35px] max-md:[&>div]:min-w-0 [@media(width>=768px)_and_(width<1101px)]:gap-[25px] [@media(width>=768px)_and_(width<1101px)]:p-[25px] min-[1101px]:gap-[25px] min-[1101px]:px-[38px] min-[1101px]:pt-6 min-[1101px]:pb-[55px]">
+      <main className="mx-auto grid min-w-0 max-w-[1600px] content-start gap-[21px] px-[17px] pt-4 pb-[35px] max-md:[&>div]:min-w-0 [@media(width>=768px)_and_(width<1101px)]:gap-[25px] [@media(width>=768px)_and_(width<1101px)]:p-[25px] min-[1101px]:gap-[25px] min-[1101px]:px-[38px] min-[1101px]:pt-6 min-[1101px]:pb-[55px]">
       {!apresentacaoPropria && modulo !== "home" ? <p className="max-w-[65ch] text-[13px] leading-relaxed text-muted-foreground">{descricoesModulo[modulo]}</p> : null}
       {somenteLeitura && <Aviso>Edição encerrada. Os registros estão disponíveis para consulta.</Aviso>}
       {variasEdicoes && !apresentacaoPropria && <Campo rotulo="Edição"><Seletor valor={edicaoId ?? ""} aoMudar={aoEscolherEdicao} opcoes={edicoes.map((item) => ({ valor: item.id, rotulo: `${item.name} ${item.year}` }))} /></Campo>}

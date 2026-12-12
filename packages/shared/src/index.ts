@@ -1,6 +1,6 @@
 import { z } from "zod";
 export * from "./domain.js";
-import { CLASSROOM_BANDS, parseIsoDate, todayInSaoPaulo } from "./domain.js";
+import { CLASSROOM_BANDS, defaultAgeReferenceDate, normalizeName, parseIsoDate, todayInSaoPaulo } from "./domain.js";
 
 export const usernameSchema = z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,64}$/,
   "O usuário deve ter de 3 a 64 caracteres, sem acento, usando letras, números, ponto, hífen ou sublinhado.");
@@ -73,19 +73,35 @@ export type EnrollmentPage = {
   nextCursor: string | null;
 };
 
-export const editionSchema = z.object({
-  year: z.number().int().min(2020).max(2100),
-  name: z.string().trim().min(3).max(120),
-  startDate: isoDateSchema,
-  endDate: isoDateSchema,
-  ageReferenceDate: isoDateSchema,
-}).refine((value) => value.endDate >= value.startDate, { message: "A data final precisa ser igual ou posterior à data inicial." });
+export const EDITION_YEAR_MIN = 2000;
+export const EDITION_YEAR_MAX = 2100;
+export const EDITION_DEFAULT_NAME = "Colônia de Férias";
 
-/** Criação pela gestão de edições: nome e ano; as datas do período vêm do ano. */
+const editionYearSchema = z.number("Informe o ano da edição.")
+  .int("Informe um ano inteiro.")
+  .min(EDITION_YEAR_MIN, "O ano precisa estar entre 2000 e 2100.")
+  .max(EDITION_YEAR_MAX, "O ano precisa estar entre 2000 e 2100.");
+
+export const editionNameSchema = z.string().trim()
+  .min(3, "Informe o nome da edição.")
+  .max(120, "O nome pode ter até 120 caracteres.");
+
+/** Ano obrigatório. O nome, quando omitido, continua sendo Colônia de Férias. */
 export const editionCreateSchema = z.object({
-  year: z.number().int().min(2020).max(2100),
-  name: z.string().trim().min(3, "Informe o nome da edição.").max(120, "O nome pode ter até 120 caracteres."),
+  year: editionYearSchema,
+  name: editionNameSchema.optional(),
 }).strict();
+
+export function buildEditionDraft(year: number, name?: string) {
+  const parsed = editionCreateSchema.parse(name === undefined ? { year } : { year, name });
+  return {
+    name: parsed.name ?? EDITION_DEFAULT_NAME,
+    year: parsed.year,
+    startDate: `${parsed.year}-01-01`,
+    endDate: `${parsed.year}-12-31`,
+    ageReferenceDate: defaultAgeReferenceDate(parsed.year),
+  };
+}
 
 export const operatingDaysSchema = z.object({
   dates: z.array(isoDateSchema).max(120),
@@ -330,22 +346,34 @@ export type VolunteerDetail = {
   }>;
 };
 
-const optionalEndTime = z.union([timeSchema, z.literal(""), z.null()]).optional();
 const optionalNotes = z.union([
   z.string().trim().max(500, "A descrição pode ter no máximo 500 caracteres."),
   z.literal(""),
   z.null(),
 ]).optional();
 
-function endAfterStart(value: { startTime: string; endTime?: string | null }) {
-  return !value.endTime || value.startTime < value.endTime;
+const requiredEndTime = z.unknown().transform((value, ctx): string => {
+  const texto = typeof value === "string" ? value.trim() : "";
+  if (!texto) {
+    ctx.addIssue("Informe o horário de término.");
+    return z.NEVER;
+  }
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(texto)) {
+    ctx.addIssue("Informe o horário no formato HH:MM.");
+    return z.NEVER;
+  }
+  return texto;
+});
+
+function endAfterStart(value: { startTime: string; endTime: string }) {
+  return value.startTime < value.endTime;
 }
 
 export const activityUpdateSchema = z.object({
   title: z.string().trim().min(3, "Informe o nome da atividade.").max(120),
   date: isoDateSchema,
   startTime: timeSchema,
-  endTime: optionalEndTime,
+  endTime: requiredEndTime,
   notes: optionalNotes,
 }).strict().refine(endAfterStart, { message: "O horário final precisa ser depois do inicial.", path: ["endTime"] });
 
@@ -363,6 +391,20 @@ export const taskSchema = z.object({
 }).strict().refine((value) => Number(Boolean(value.targetTeamId)) + Number(Boolean(value.targetClassroomId)) === 1, {
   message: "Escolha uma turma ou uma equipe como destino.",
 });
+
+export const diaryKinds = ["ACTIVITY", "OBSERVATION", "HAPPENING"] as const;
+export type DiaryKind = (typeof diaryKinds)[number];
+export const diaryRevisionActions = ["CREATED", "EDITED", "WITHDRAWN"] as const;
+export type DiaryRevisionAction = (typeof diaryRevisionActions)[number];
+
+export const diaryEntrySchema = z.object({
+  date: isoDateSchema,
+  kind: z.enum(diaryKinds),
+  title: z.string().trim().min(1, "Escreva o relato.").max(140, "A primeira linha pode ter até 140 caracteres."),
+  body: z.string().trim().min(1, "Escreva o relato.").max(2000, "O relato pode ter até 2000 caracteres."),
+}).strict();
+
+export const diaryEntryUpdateSchema = diaryEntrySchema.omit({ date: true }).strict();
 
 export const occurrenceSchema = z.object({
   enrollmentId: z.uuid(),
@@ -427,3 +469,172 @@ export const reopenSchema = z.object({
 export const closeEditionSchema = z.object({
   justification: z.string().trim().min(15, "Informe a justificativa do encerramento.").max(500),
 }).strict();
+
+export const presentationKinds = ["MUSIC", "THEATER", "PRAYER"] as const;
+export const prayerMoments = ["OPENING", "BREAKFAST", "LUNCH", "AFTERNOON_SNACK"] as const;
+export type PresentationKind = (typeof presentationKinds)[number];
+export type PrayerMoment = (typeof prayerMoments)[number];
+
+export const presentationKindLabels: Record<PresentationKind, string> = {
+  MUSIC: "Música",
+  THEATER: "Teatro",
+  PRAYER: "Orações",
+};
+
+export const prayerMomentLabels: Record<PrayerMoment, string> = {
+  OPENING: "Oração inicial",
+  BREAKFAST: "Café da manhã",
+  LUNCH: "Almoço",
+  AFTERNOON_SNACK: "Café da tarde",
+};
+
+export const prayerMomentOrder: Record<PrayerMoment, number> = {
+  OPENING: 0,
+  BREAKFAST: 1,
+  LUNCH: 2,
+  AFTERNOON_SNACK: 3,
+};
+
+export const presentationKindFromCsv = {
+  musica: "MUSIC",
+  teatro: "THEATER",
+  oracao: "PRAYER",
+} as const satisfies Record<string, PresentationKind>;
+
+export const prayerMomentFromCsv = {
+  oracao_inicial: "OPENING",
+  cafe_da_manha: "BREAKFAST",
+  almoco: "LUNCH",
+  cafe_da_tarde: "AFTERNOON_SNACK",
+} as const satisfies Record<string, PrayerMoment>;
+
+const optionalAssignmentId = z.preprocess(
+  (value) => value == null || value === "" ? null : value,
+  z.uuid().nullable(),
+);
+
+const optionalFreeResponsible = z.preprocess(
+  (value) => {
+    if (value == null) return null;
+    if (typeof value !== "string") return value;
+    const texto = value.trim();
+    return texto.length ? texto : null;
+  },
+  z.string().max(160, "O nome pode ter até 160 caracteres.").nullable(),
+);
+
+const presentationAssignmentDraft = z.object({
+  date: isoDateSchema,
+  kind: z.enum(presentationKinds),
+  prayerMoment: z.enum(prayerMoments).nullish(),
+  classroomId: optionalAssignmentId,
+  freeResponsible: optionalFreeResponsible,
+}).strict();
+
+export type PresentationAssignmentInput = {
+  date: string;
+  kind: PresentationKind;
+  prayerMoment: PrayerMoment | null;
+  classroomId: string | null;
+  freeResponsible: string | null;
+};
+
+function rejeitarAtribuicao(ctx: { addIssue: (issue: { code: "custom"; message: string; path: string[] }) => void }, message: string, path: string) {
+  ctx.addIssue({ code: "custom", message, path: [path] });
+  return z.NEVER;
+}
+
+export const presentationAssignmentSchema = presentationAssignmentDraft.transform((value, ctx) => {
+  const prayerMoment = value.prayerMoment ?? null;
+  const classroomId = value.classroomId;
+  const freeResponsible = value.freeResponsible;
+  if (value.kind === "PRAYER") {
+    if (!prayerMoment) return rejeitarAtribuicao(ctx, "Escolha o momento da oração.", "prayerMoment");
+    if (classroomId && freeResponsible) return rejeitarAtribuicao(ctx, "Escolha uma turma ou informe um responsável. Não use os dois ao mesmo tempo.", "freeResponsible");
+    if (!classroomId && !freeResponsible) return rejeitarAtribuicao(ctx, "Escolha uma turma ou informe o nome do responsável.", "classroomId");
+    if (freeResponsible && freeResponsible.length < 2) return rejeitarAtribuicao(ctx, "Informe o nome do responsável.", "freeResponsible");
+    return { date: value.date, kind: value.kind, prayerMoment, classroomId, freeResponsible };
+  }
+  if (prayerMoment) return rejeitarAtribuicao(ctx, "Música e teatro não usam momento de oração.", "prayerMoment");
+  if (freeResponsible) return rejeitarAtribuicao(ctx, "Música e teatro usam uma turma da edição.", "freeResponsible");
+  if (!classroomId) return rejeitarAtribuicao(ctx, "Escolha a turma responsável.", "classroomId");
+  return { date: value.date, kind: value.kind, prayerMoment: null, classroomId, freeResponsible: null };
+});
+
+export function classroomBandForCsvTurma(value: string) {
+  const bruto = value.trim().toLowerCase();
+  const texto = normalizeName(value);
+  if (!bruto) return null;
+  return CLASSROOM_BANDS.find((band) => band.ageGroup === bruto || band.ageGroup === texto || normalizeName(band.name) === texto) ?? null;
+}
+
+export type PresentationCsvLine = {
+  date: string;
+  kind: PresentationKind;
+  prayerMoment: PrayerMoment | null;
+  turmaCsv: string | null;
+  ageGroup: string | null;
+  freeResponsible: string | null;
+};
+
+export function interpretarLinhaResponsavel(linha: {
+  data: string;
+  tipo: string;
+  momentoOracao: string;
+  turma: string;
+  responsavelLivre: string;
+}): { ok: true; value: PresentationCsvLine } | { ok: false; message: string } {
+  const tipo = linha.tipo.trim().toLowerCase();
+  const kind = presentationKindFromCsv[tipo as keyof typeof presentationKindFromCsv];
+  if (!kind) return { ok: false, message: "O tipo precisa ser musica, teatro ou oracao." };
+  if (!parseIsoDate(linha.data.trim())) return { ok: false, message: "Informe uma data válida." };
+  const momentoTexto = linha.momentoOracao.trim().toLowerCase();
+  const turma = linha.turma.trim();
+  const livre = linha.responsavelLivre.trim();
+  if (kind === "PRAYER") {
+    if (!momentoTexto) return { ok: false, message: "A oração precisa de um momento." };
+    const prayerMoment = prayerMomentFromCsv[momentoTexto as keyof typeof prayerMomentFromCsv];
+    if (!prayerMoment) return { ok: false, message: "O momento da oração não é reconhecido." };
+    if (turma && livre) return { ok: false, message: "A oração usa turma ou responsável livre, não os dois." };
+    if (!turma && !livre) return { ok: false, message: "A oração precisa de uma turma ou de um responsável livre." };
+    if (livre && (livre.length < 2 || livre.length > 160)) return { ok: false, message: "Confira o nome do responsável livre." };
+    const faixa = turma ? classroomBandForCsvTurma(turma) : null;
+    if (turma && !faixa) return { ok: false, message: "A turma do CSV não corresponde a uma faixa da colônia." };
+    return { ok: true, value: { date: linha.data.trim(), kind, prayerMoment, turmaCsv: turma || null, ageGroup: faixa?.ageGroup ?? null, freeResponsible: livre || null } };
+  }
+  if (momentoTexto) return { ok: false, message: "Música e teatro não usam momento de oração." };
+  if (livre) return { ok: false, message: "Música e teatro usam uma turma da edição." };
+  if (!turma) return { ok: false, message: "Informe a turma responsável." };
+  const faixa = classroomBandForCsvTurma(turma);
+  if (!faixa) return { ok: false, message: "A turma do CSV não corresponde a uma faixa da colônia." };
+  return { ok: true, value: { date: linha.data.trim(), kind, prayerMoment: null, turmaCsv: turma, ageGroup: faixa.ageGroup, freeResponsible: null } };
+}
+
+export function normalizeFreeResponsible(value: string) {
+  return normalizeName(value);
+}
+
+export function samePresentationAssignment(
+  left: { date: string; kind: string; prayerMoment: string | null; classroomId: string | null; freeResponsible: string | null },
+  right: { date: string; kind: string; prayerMoment: string | null; classroomId: string | null; freeResponsible: string | null },
+) {
+  return left.date === right.date
+    && left.kind === right.kind
+    && (left.prayerMoment ?? null) === (right.prayerMoment ?? null)
+    && (left.classroomId ?? null) === (right.classroomId ?? null)
+    && normalizeFreeResponsible(left.freeResponsible ?? "") === normalizeFreeResponsible(right.freeResponsible ?? "");
+}
+
+export function comparePresentationAssignments(
+  left: { id: string; date: string; prayerMoment: PrayerMoment | null; classroomName: string | null; freeResponsible: string | null },
+  right: { id: string; date: string; prayerMoment: PrayerMoment | null; classroomName: string | null; freeResponsible: string | null },
+) {
+  const pelaData = left.date.localeCompare(right.date);
+  if (pelaData) return pelaData;
+  const momentoEsquerda = left.prayerMoment ? prayerMomentOrder[left.prayerMoment] : -1;
+  const momentoDireita = right.prayerMoment ? prayerMomentOrder[right.prayerMoment] : -1;
+  if (momentoEsquerda !== momentoDireita) return momentoEsquerda - momentoDireita;
+  const nomeEsquerda = left.classroomName ?? left.freeResponsible ?? "";
+  const nomeDireita = right.classroomName ?? right.freeResponsible ?? "";
+  return nomeEsquerda.localeCompare(nomeDireita, "pt-BR") || left.id.localeCompare(right.id);
+}

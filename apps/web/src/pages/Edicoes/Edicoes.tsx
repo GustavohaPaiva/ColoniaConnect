@@ -8,7 +8,9 @@ import { gradeCartoes } from "./edicoes.apresentacao";
 import { CartaoApresentacao } from "./components/CartaoApresentacao";
 import { CartaoEdicao } from "./components/CartaoEdicao";
 import { DetalheEdicao } from "./components/DetalheEdicao";
+import { ModalExcluirEdicao } from "./components/ModalExcluirEdicao";
 import { ModalNovaEdicao } from "./components/ModalNovaEdicao";
+import type { EdicaoResumo } from "./edicoes.types";
 import { useEdicoes } from "./hooks/useEdicoes";
 
 type PropriedadesEdicoes = PropriedadesPagina & {
@@ -25,6 +27,7 @@ function TelaEdicoes({ edicao, edicoes = [], aoEscolherEdicao, aoAtualizarSessao
   const botaoNovo = useRef<HTMLButtonElement>(null);
   const fichaAnterior = useRef(tela.edicaoFichaId);
   const [sessaoPendente, setSessaoPendente] = useState(false);
+  const [exclusao, setExclusao] = useState<Pick<EdicaoResumo, "id" | "name" | "year"> | null>(null);
 
   useEffect(() => {
     const anterior = fichaAnterior.current;
@@ -53,21 +56,38 @@ function TelaEdicoes({ edicao, edicoes = [], aoEscolherEdicao, aoAtualizarSessao
     return <Aviso>O controle de edições fica com a coordenação geral.</Aviso>;
   }
 
+  const modalExclusao = exclusao ? (
+    <ModalExcluirEdicao
+      edicaoId={exclusao.id}
+      nome={exclusao.name}
+      ano={exclusao.year}
+      aoFechar={() => setExclusao(null)}
+      aoConcluir={async () => {
+        const removida = exclusao.id;
+        setExclusao(null);
+        if (tela.edicaoFichaId === removida) tela.fecharFicha();
+        tela.definirAviso("Edição excluída.");
+        await atualizarSessao();
+        tela.recarregar();
+      }}
+    />
+  ) : null;
+
   if (tela.edicaoFichaId) {
     return (
-      <DetalheEdicao
-        edicao={edicao}
-        edicaoFichaId={tela.edicaoFichaId}
-        podeUsar={idsNaSessao.has(tela.edicaoFichaId)}
-        aoVoltar={tela.fecharFicha}
-        aoUsar={(id) => aoEscolherEdicao?.(id)}
-        aoAtualizarSessao={atualizarSessao}
-        aoExcluir={() => {
-          tela.fecharFicha();
-          tela.definirAviso("Edição excluída.");
-          tela.recarregar();
-        }}
-      />
+      <>
+        <DetalheEdicao
+          edicao={edicao}
+          edicaoFichaId={tela.edicaoFichaId}
+          podeUsar={idsNaSessao.has(tela.edicaoFichaId)}
+          aoVoltar={tela.fecharFicha}
+          aoUsar={(id) => aoEscolherEdicao?.(id)}
+          aoAtualizarSessao={atualizarSessao}
+          aoAtualizarLista={tela.recarregar}
+          aoExcluir={setExclusao}
+        />
+        {modalExclusao}
+      </>
     );
   }
 
@@ -76,7 +96,7 @@ function TelaEdicoes({ edicao, edicoes = [], aoEscolherEdicao, aoAtualizarSessao
       <CartaoApresentacao
         total={tela.itens.length}
         carregando={tela.carregando || sessaoPendente}
-        podeCriar={!edicao.readOnly}
+        podeCriar
         aoCriar={tela.abrirModal}
         botaoRef={botaoNovo}
       />
@@ -95,6 +115,7 @@ function TelaEdicoes({ edicao, edicoes = [], aoEscolherEdicao, aoAtualizarSessao
                     aoEscolherEdicao?.(id);
                     tela.definirAviso("Edição em uso atualizada nesta sessão.");
                   }}
+                  aoExcluir={setExclusao}
                 />
               </li>
             ))}
@@ -113,6 +134,7 @@ function TelaEdicoes({ edicao, edicoes = [], aoEscolherEdicao, aoAtualizarSessao
           }}
         />
       ) : null}
+      {modalExclusao}
     </div>
   );
 }

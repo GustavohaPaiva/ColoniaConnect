@@ -1,10 +1,13 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Alerta } from "@/components/ui/Alerta";
 import { Aviso } from "@/components/ui/Aviso";
 import { EstadoConsulta } from "@/components/ui/EstadoConsulta";
 import { Vazio } from "@/components/ui/Vazio";
 import { Button } from "@/components/ui/button";
+import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
 import type { PropriedadesPagina } from "@/types/pagina";
+import { confirmarMatricula } from "./criancas.api";
 import { CartaoApresentacao } from "./components/CartaoApresentacao";
 import { CartaoCrianca } from "./components/CartaoCrianca";
 import { FichaCrianca } from "./components/FichaCrianca";
@@ -19,6 +22,9 @@ export function Criancas({ edicao, edicoes = [], aoEscolherEdicao }: Propriedade
 function TelaCriancas({ edicao, edicoes = [], aoEscolherEdicao }: Pick<PropriedadesPagina, "edicao" | "edicoes" | "aoEscolherEdicao">) {
   const tela = useCriancas(edicao);
   const botaoNova = useRef<HTMLButtonElement>(null);
+  const [confirmandoId, setConfirmandoId] = useState("");
+  const [erroConfirmacao, setErroConfirmacao] = useState("");
+  const confirmacaoEmCurso = useRef(false);
   const fichaAnterior = useRef(tela.selecionada);
   const podeCadastrar = tela.coordenacao && !edicao.readOnly;
 
@@ -29,6 +35,24 @@ function TelaCriancas({ edicao, edicoes = [], aoEscolherEdicao }: Pick<Proprieda
     }
     fichaAnterior.current = tela.selecionada;
   }, [tela.selecionada]);
+
+  async function confirmar(criancaId: string) {
+    if (confirmacaoEmCurso.current) return;
+    confirmacaoEmCurso.current = true;
+    setConfirmandoId(criancaId);
+    setErroConfirmacao("");
+    try {
+      await confirmarMatricula(edicao.id, criancaId);
+      tela.definirAviso("Matrícula confirmada.");
+      tela.recarregar();
+    } catch (motivo) {
+      tela.definirAviso("");
+      setErroConfirmacao(mensagemDeErro(motivo));
+    } finally {
+      confirmacaoEmCurso.current = false;
+      setConfirmandoId("");
+    }
+  }
 
   function fecharModal() {
     tela.fecharModal();
@@ -46,6 +70,11 @@ function TelaCriancas({ edicao, edicoes = [], aoEscolherEdicao }: Pick<Proprieda
         aoVoltar={tela.fecharFicha}
         aoAtualizar={() => {
           tela.detalhe.recarregar();
+          tela.recarregar();
+        }}
+        aoExcluir={(nome) => {
+          tela.definirAviso(`${nome} foi excluída do sistema.`);
+          tela.fecharFicha();
           tela.recarregar();
         }}
       />
@@ -79,10 +108,22 @@ function TelaCriancas({ edicao, edicoes = [], aoEscolherEdicao }: Pick<Proprieda
         filtrosAtivos={tela.filtrosAtivos}
       />
       {tela.aviso ? <Aviso>{tela.aviso}</Aviso> : null}
+      {erroConfirmacao ? <Alerta>{erroConfirmacao}</Alerta> : null}
       <EstadoConsulta erro={tela.erro} carregando={tela.carregando && tela.itens.length === 0} rotulo="Carregando crianças…">
         {tela.itens.length ? (
           <ul className={cn("grid items-stretch gap-3 md:grid-cols-2 xl:grid-cols-3", tela.carregando && "opacity-60")} aria-busy={tela.carregando}>
-            {tela.itens.map((crianca) => <li key={crianca.childId}><CartaoCrianca crianca={crianca} edicaoId={edicao.id} aoAbrir={tela.abrirFicha} /></li>)}
+            {tela.itens.map((crianca) => (
+              <li key={crianca.childId}>
+                <CartaoCrianca
+                  crianca={crianca}
+                  edicaoId={edicao.id}
+                  aoAbrir={tela.abrirFicha}
+                  aoConfirmar={podeCadastrar && crianca.status === "WAITLISTED" ? () => confirmar(crianca.childId) : undefined}
+                  confirmando={confirmandoId === crianca.childId}
+                  desabilitado={Boolean(confirmandoId)}
+                />
+              </li>
+            ))}
           </ul>
         ) : <Vazio>{tela.filtrosAtivos ? "Nenhuma criança encontrada com esses filtros." : tela.coordenacao ? "Nenhuma criança cadastrada." : "Nenhuma criança na sua turma."}</Vazio>}
       </EstadoConsulta>

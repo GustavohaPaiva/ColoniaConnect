@@ -4,10 +4,12 @@ import rateLimit from "@fastify/rate-limit";
 import { changePasswordSchema, isoDate, loginSchema, type Viewer } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import { createAccess } from "./access.js";
-import { HttpError } from "./http.js";
+import { acceptsMutationFormat, HttpError } from "./http.js";
 import { registerColony } from "./colony-routes.js";
 import { registerPeople } from "./people-routes.js";
 import { registerVolunteers } from "./volunteer-routes.js";
+import { registerPresentations } from "./presentation-routes.js";
+import { registerDiary } from "./diary-routes.js";
 import { registerWork } from "./work-routes.js";
 import { digestToken, hashPassword, newToken, sessionDuration, verifyPassword } from "./security.js";
 
@@ -20,7 +22,7 @@ export async function createApp(db: PrismaClient, origin: string, options?: { au
     throw new Error("APP_ORIGIN deve ser uma origem HTTPS ou localhost em desenvolvimento.");
   }
   const app = Fastify({
-    logger: { level: process.env.LOG_LEVEL ?? "info", redact: ["req.body.password", "req.body.currentPassword", "req.body.newPassword", "req.body.temporaryPassword", "req.body.receiptBase64", "req.body.logoBase64", "req.body.neuro", "req.body.neuro.condition", "req.body.neuro.notes", "req.body.neuroCondition", "req.body.neuroNotes"] },
+    logger: { level: process.env.LOG_LEVEL ?? "info", redact: ["req.body.password", "req.body.currentPassword", "req.body.newPassword", "req.body.temporaryPassword", "req.body.receiptBase64", "req.body.logoBase64", "req.body.neuro", "req.body.neuro.condition", "req.body.neuro.notes", "req.body.neuroCondition", "req.body.neuroNotes", "req.body.body", "req.body.title"] },
     bodyLimit: 3 * 1024 * 1024,
   });
   await app.register(cookie);
@@ -64,8 +66,10 @@ export async function createApp(db: PrismaClient, origin: string, options?: { au
         reply.header("Access-Control-Allow-Credentials", "true");
       }
     }
+    const declaredType = request.headers["content-type"];
+    const contentType = Array.isArray(declaredType) ? declaredType[0] : declaredType;
     if (!["GET", "HEAD", "OPTIONS"].includes(request.method) &&
-        (request.headers.origin !== origin || request.headers["content-type"]?.split(";")[0] !== "application/json")) {
+        (request.headers.origin !== origin || !acceptsMutationFormat(request.method, contentType))) {
       return reply.code(403).send({ message: "Origem ou formato inválido." });
     }
   });
@@ -168,5 +172,7 @@ export async function createApp(db: PrismaClient, origin: string, options?: { au
   registerVolunteers(app, db, access);
   registerColony(app, db, access);
   registerWork(app, db, access);
+  registerPresentations(app, db, access);
+  registerDiary(app, db, access);
   return app;
 }

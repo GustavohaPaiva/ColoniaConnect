@@ -8,6 +8,7 @@ import {
 import type { PrismaClient } from "./generated/client.js";
 import type { createAccess } from "./access.js";
 import { listChildRegistry } from "./child-registry.js";
+import { confirmChildEnrollment, deleteChild } from "./enrollment-flow.js";
 import { hashPassword, temporaryPassword } from "./security.js";
 import { HttpError, phoneDigits, readInput } from "./http.js";
 
@@ -293,7 +294,7 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
         guardians: { include: { guardian: true } },
         medications: { where: { removedAt: null }, orderBy: { createdAt: "asc" } },
         restrictions: { where: { removedAt: null }, include: { term: { select: { id: true, label: true } } } },
-        enrollments: { include: { edition: { select: { id: true, name: true, year: true } }, classroom: { select: { name: true } }, attendance: true, occurrences: { select: { id: true, type: true, level: true, status: true, createdAt: true, description: true } } }, orderBy: { edition: { year: "asc" } } },
+        enrollments: { include: { edition: { select: { id: true, name: true, year: true } }, classroom: { select: { id: true, name: true } }, attendance: true, occurrences: { select: { id: true, type: true, level: true, status: true, alertCoordination: true, createdAt: true, description: true, author: { select: { volunteer: { select: { fullName: true } } } } } } }, orderBy: { edition: { year: "asc" } } },
       },
     });
     if (!child) return reply.code(404).send({ message: "Criança não encontrada nesta edição." });
@@ -309,7 +310,24 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
         phone: item.guardian.phone, secondaryPhone: item.guardian.secondaryPhone,
       })),
       medications: child.medications, restrictions: child.restrictions.map((item) => ({ ...item, label: item.term?.label ?? item.correctedText ?? item.originalText })),
-      history: child.enrollments.map((item) => ({ edition: item.edition, classroom: item.classroom?.name ?? null, status: item.status, attendance: item.attendance.length, occurrences: item.occurrences })),
+      history: child.enrollments.map((item) => ({
+        enrollmentId: item.id,
+        edition: item.edition,
+        classroomId: item.classroom?.id ?? null,
+        classroom: item.classroom?.name ?? null,
+        status: item.status,
+        attendance: item.attendance.filter((mark) => mark.status === "PRESENT").length,
+        occurrences: item.occurrences.map((occurrence) => ({
+          id: occurrence.id,
+          type: occurrence.type,
+          level: occurrence.level,
+          status: occurrence.status,
+          alertCoordination: occurrence.alertCoordination,
+          createdAt: occurrence.createdAt,
+          description: occurrence.description,
+          author: occurrence.author.volunteer.fullName,
+        })),
+      })),
     };
   });
 
@@ -385,6 +403,22 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
       }
       await tx.auditLog.create({ data: { actorId: scope.actor.userId, editionId, action: "child.care_updated", targetId: childId } });
     });
+    return reply.code(204).send();
+  });
+
+  app.post("/api/v1/editions/:editionId/children/:childId/confirmation", async (request, reply) => {
+    const params = readInput(childParams, request.params);
+    const scope = await access.requireEdition(request, reply, params.editionId, "enrollments:manage", true);
+    if (!scope) return;
+    await confirmChildEnrollment(db, { ...params, actorId: scope.actor.userId });
+    return reply.code(204).send();
+  });
+
+  app.delete("/api/v1/editions/:editionId/children/:childId", async (request, reply) => {
+    const params = readInput(childParams, request.params);
+    const scope = await access.requireEdition(request, reply, params.editionId, "children:write", true);
+    if (!scope) return;
+    await deleteChild(db, { ...params, actorId: scope.actor.userId });
     return reply.code(204).send();
   });
 

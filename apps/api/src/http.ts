@@ -21,6 +21,13 @@ function friendly(error: z.ZodError) {
   return message ?? "Confira os dados informados.";
 }
 
+/** DELETE sem corpo não declara Content-Type. Os demais métodos de escrita precisam ser JSON. */
+export function acceptsMutationFormat(method: string, contentType: string | undefined) {
+  const mediaType = contentType?.split(";")[0]?.trim().toLowerCase();
+  if (!mediaType) return method === "DELETE";
+  return mediaType === "application/json";
+}
+
 export function readInput<T>(schema: z.ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
   if (!parsed.success) throw new HttpError(400, friendly(parsed.error));

@@ -8,17 +8,24 @@ import {
   Phone,
   ShieldAlert,
   UserRound,
+  UserX,
 } from "lucide-react";
 import type { ViewerEdition } from "@colonia/shared";
 import { Alerta } from "@/components/ui/Alerta";
+import { Aviso } from "@/components/ui/Aviso";
 import { Carregando } from "@/components/ui/Carregando";
 import { Button } from "@/components/ui/button";
 import { formatarDataBrasileira } from "@/lib/datas";
+import { mensagemDeErro } from "@/lib/erros";
 import { nomesNivel, nomesSituacao, nomesTipo } from "@/lib/rotulos";
 import { cn } from "@/lib/utils";
+import { ModalRegistrarOcorrencia } from "@/pages/Ocorrencias/components/ModalRegistrarOcorrencia";
+import { confirmarMatricula } from "../criancas.api";
+import { quantidadePresencas } from "../criancas.presenca";
 import { rotulosSituacao, tonsSituacao } from "../criancas.rotulos";
 import type { CriancaDetalhe, SituacaoCartao } from "../criancas.types";
 import { FormularioFicha } from "./FormularioFicha";
+import { ModalExcluirCrianca } from "./ModalExcluirCrianca";
 
 function telefone(valor: string) {
   const digitos = valor.replace(/\D/g, "");
@@ -44,11 +51,13 @@ function situacao(valor: string): SituacaoCartao | null {
 function Secao({
   icone,
   titulo,
+  acao,
   children,
   className,
 }: {
   icone: ReactNode;
   titulo: string;
+  acao?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
@@ -59,13 +68,16 @@ function Secao({
         className,
       )}
     >
-      <div className="mb-4 flex items-center gap-2.5">
-        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#eaf3fc] text-brand">
-          {icone}
-        </span>
-        <h2 className="text-sm font-bold tracking-[-0.2px] text-[#243b56]">
-          {titulo}
-        </h2>
+      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#eaf3fc] text-brand">
+            {icone}
+          </span>
+          <h2 className="text-sm font-bold tracking-[-0.2px] text-[#243b56]">
+            {titulo}
+          </h2>
+        </div>
+        {acao ? <div className="ml-auto shrink-0">{acao}</div> : null}
       </div>
       {children}
     </section>
@@ -100,6 +112,7 @@ export function FichaCrianca({
   podeEditar,
   aoVoltar,
   aoAtualizar,
+  aoExcluir,
 }: {
   edicao: ViewerEdition;
   detalhe: CriancaDetalhe | null;
@@ -108,9 +121,15 @@ export function FichaCrianca({
   podeEditar: boolean;
   aoVoltar: () => void;
   aoAtualizar: () => void;
+  aoExcluir: (nome: string) => void;
 }) {
   const voltar = useRef<HTMLButtonElement>(null);
   const [editando, setEditando] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+  const [modalOcorrencia, setModalOcorrencia] = useState(false);
+  const [modalExclusao, setModalExclusao] = useState(false);
+  const [aviso, setAviso] = useState("");
+  const [erroAcao, setErroAcao] = useState("");
   const matricula = detalhe?.history.find(
     (item) => item.edition.id === edicao.id,
   );
@@ -126,6 +145,13 @@ export function FichaCrianca({
   const temEndereco = Boolean(
     endereco && (endereco.street || endereco.neighborhood || endereco.number),
   );
+  const podeConfirmar = podeEditar && matricula?.status === "WAITLISTED";
+  const podeExcluir = podeEditar;
+  const podeRegistrarOcorrencia =
+    !edicao.readOnly &&
+    (edicao.role === "COORDINATION" || edicao.role === "CLASS_COORDINATOR") &&
+    matricula?.status === "CONFIRMED" &&
+    Boolean(matricula?.enrollmentId);
   const semCuidados = Boolean(
     detalhe &&
     !detalhe.restrictions.length &&
@@ -139,7 +165,73 @@ export function FichaCrianca({
 
   useEffect(() => {
     setEditando(false);
+    setModalOcorrencia(false);
+    setModalExclusao(false);
+    setAviso("");
+    setErroAcao("");
   }, [detalhe?.id]);
+
+  function acoesCabecalho(cheia: boolean) {
+    return (
+      <>
+        <span
+          className={cn(
+            "inline-flex h-8 items-center justify-center rounded-full border px-2.5 text-[11px] font-semibold",
+            cheia && "w-full",
+            chaveSituacao ? tonsSituacao[chaveSituacao] : tonsSituacao.NONE,
+          )}
+        >
+          {matricula
+            ? (rotulosSituacao[chaveSituacao ?? "NONE"] ??
+              nomesSituacao[matricula.status] ??
+              matricula.status)
+            : "Sem matrícula nesta edição"}
+        </span>
+        {podeConfirmar && !editando ? (
+          <Button
+            type="button"
+            className={cn(
+              "h-8 min-h-8 rounded-full px-3 text-xs",
+              cheia && "w-full",
+            )}
+            loading={confirmando}
+            onClick={confirmar}
+          >
+            Confirmar matrícula
+          </Button>
+        ) : null}
+        {podeEditar && !editando ? (
+          <Button
+            type="button"
+            className={cn(
+              "h-8 min-h-8 rounded-full px-3 text-xs",
+              cheia && "w-full",
+            )}
+            onClick={() => setEditando(true)}
+          >
+            <Pencil aria-hidden />
+            Editar ficha
+          </Button>
+        ) : null}
+      </>
+    );
+  }
+
+  async function confirmar() {
+    if (!detalhe || confirmando) return;
+    setConfirmando(true);
+    setErroAcao("");
+    setAviso("");
+    try {
+      await confirmarMatricula(edicao.id, detalhe.id);
+      setAviso("Matrícula confirmada.");
+      aoAtualizar();
+    } catch (motivo) {
+      setErroAcao(mensagemDeErro(motivo));
+    } finally {
+      setConfirmando(false);
+    }
+  }
 
   return (
     <div className="grid gap-4">
@@ -151,20 +243,13 @@ export function FichaCrianca({
       {detalhe ? (
         <>
           <header className="rounded-[22px] border border-[#d7e6f4] bg-[linear-gradient(135deg,#f4f9ff_0%,#ffffff_70%)] p-4 shadow-[0_1px_2px_#18324b08] sm:p-5">
-            <div className="mb-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
               <BotaoVoltar aoVoltar={aoVoltar} botaoRef={voltar} />
-              {podeEditar && !editando ? (
-                <Button
-                  type="button"
-                  className="h-8 min-h-8 rounded-full px-3 text-xs"
-                  onClick={() => setEditando(true)}
-                >
-                  <Pencil aria-hidden />
-                  Editar ficha
-                </Button>
-              ) : null}
+              <div className="ml-auto hidden flex-wrap items-center justify-end gap-2 md:flex">
+                {acoesCabecalho(false)}
+              </div>
             </div>
-            <div className="flex items-start gap-3 sm:gap-4">
+            <div className="mt-4 flex items-start gap-3 sm:gap-4">
               <span
                 className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[#eaf3fc] text-brand"
                 aria-hidden
@@ -184,23 +269,14 @@ export function FichaCrianca({
                     ? ` · Turma ${matricula.classroom}`
                     : " · Sem turma nesta edição"}
                 </p>
-                <span
-                  className={cn(
-                    "mt-3 inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold",
-                    chaveSituacao
-                      ? tonsSituacao[chaveSituacao]
-                      : tonsSituacao.NONE,
-                  )}
-                >
-                  {matricula
-                    ? (rotulosSituacao[chaveSituacao ?? "NONE"] ??
-                      nomesSituacao[matricula.status] ??
-                      matricula.status)
-                    : "Sem matrícula nesta edição"}
-                </span>
               </div>
             </div>
+            <div className="mt-4 flex w-full flex-col gap-2 md:hidden">
+              {acoesCabecalho(true)}
+            </div>
           </header>
+          {aviso ? <Aviso>{aviso}</Aviso> : null}
+          {erroAcao ? <Alerta>{erroAcao}</Alerta> : null}
           {editando ? (
             <FormularioFicha
               key={detalhe.id}
@@ -353,6 +429,7 @@ export function FichaCrianca({
                 <ul className="grid gap-2">
                   {detalhe.history.map((item) => {
                     const chave = situacao(item.status);
+                    const presencas = quantidadePresencas(item.attendance);
                     return (
                       <li
                         key={item.edition.id}
@@ -380,8 +457,8 @@ export function FichaCrianca({
                           {item.classroom
                             ? `Turma ${item.classroom}`
                             : "Sem turma"}
-                          {item.attendance.length
-                            ? ` · ${item.attendance.length} ${item.attendance.length === 1 ? "presença" : "presenças"}`
+                          {presencas
+                            ? ` · ${presencas} ${presencas === 1 ? "presença" : "presenças"}`
                             : ""}
                         </p>
                       </li>
@@ -397,6 +474,21 @@ export function FichaCrianca({
             <Secao
               icone={<ShieldAlert className="size-4" aria-hidden />}
               titulo="Ocorrências"
+              acao={
+                podeRegistrarOcorrencia && !editando ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-8 min-h-8 rounded-full px-3 text-xs"
+                    onClick={() => {
+                      setErroAcao("");
+                      setModalOcorrencia(true);
+                    }}
+                  >
+                    Registrar ocorrência
+                  </Button>
+                ) : null
+              }
             >
               {ocorrencias.length ? (
                 <ul className="grid gap-2">
@@ -417,6 +509,8 @@ export function FichaCrianca({
                       <p className="mt-1 text-xs text-[#7b8ea5]">
                         {item.edicao} ·{" "}
                         {formatarDataBrasileira(item.createdAt.slice(0, 10))}
+                        {item.author ? ` · ${item.author}` : ""}
+                        {item.alertCoordination ? " · Aviso à coordenação" : ""}
                       </p>
                     </li>
                   ))}
@@ -428,6 +522,73 @@ export function FichaCrianca({
               )}
             </Secao>
           </div>
+          {podeExcluir ? (
+            <section className="rounded-[22px] border border-[#f0d0d3] bg-white p-4 shadow-[0_1px_2px_#18324b08] sm:p-5">
+              <div className="flex items-start gap-3">
+                <span
+                  className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#fdf6f6] text-feedback-error"
+                  aria-hidden
+                >
+                  <UserX className="size-4" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-sm font-bold tracking-[-0.2px] text-[#243b56]">
+                    Excluir do sistema
+                  </h2>
+                  <p className="mt-1 max-w-2xl text-sm leading-relaxed text-[#526780]">
+                    Remove {detalhe.fullName} do sistema. A exclusão apaga o
+                    cadastro, as matrículas, as presenças, as ocorrências e os
+                    cuidados.
+                  </p>
+                </div>
+              </div>
+              <div className="mt-4">
+                <Button
+                  type="button"
+                  variant="danger"
+                  className="h-10 min-h-10 rounded-full px-4 w-full"
+                  disabled={editando}
+                  onClick={() => {
+                    setErroAcao("");
+                    setModalExclusao(true);
+                  }}
+                >
+                  <UserX aria-hidden />
+                  Excluir criança
+                </Button>
+              </div>
+              {editando ? (
+                <p className="mt-2 text-xs text-[#7b8ea5]">
+                  Salve ou encerre a edição da ficha antes de excluir a criança.
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+          {modalOcorrencia && matricula?.enrollmentId ? (
+            <ModalRegistrarOcorrencia
+              edicaoId={edicao.id}
+              enrollmentId={matricula.enrollmentId}
+              crianca={detalhe.fullName}
+              aoFechar={() => setModalOcorrencia(false)}
+              aoConcluir={() => {
+                setModalOcorrencia(false);
+                setAviso("Ocorrência registrada.");
+                aoAtualizar();
+              }}
+            />
+          ) : null}
+          {modalExclusao ? (
+            <ModalExcluirCrianca
+              edicaoId={edicao.id}
+              criancaId={detalhe.id}
+              nome={detalhe.fullName}
+              aoFechar={() => setModalExclusao(false)}
+              aoConcluir={() => {
+                setModalExclusao(false);
+                aoExcluir(detalhe.fullName);
+              }}
+            />
+          ) : null}
         </>
       ) : null}
     </div>
