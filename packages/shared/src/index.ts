@@ -1,6 +1,11 @@
 import { z } from "zod";
+import type { PermissionGrant } from "./permissions.js";
 export * from "./domain.js";
-import { CLASSROOM_BANDS, defaultAgeReferenceDate, normalizeName, parseIsoDate, todayInSaoPaulo } from "./domain.js";
+export * from "./permissions.js";
+export * from "./participation.js";
+export * from "./organizacao.js";
+export * from "./distribuicao.js";
+import { defaultAgeReferenceDate, normalizeName, parseIsoDate, todayInSaoPaulo } from "./domain.js";
 
 export const usernameSchema = z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,64}$/,
   "O usuário deve ter de 3 a 64 caracteres, sem acento, usando letras, números, ponto, hífen ou sublinhado.");
@@ -36,6 +41,7 @@ export const roleLabels: Record<string, string> = {
   FINANCE: "Responsável pelo financeiro",
   MONITOR: "Monitor",
   REGISTRATION: "Matrículas (sem acesso operacional)",
+  OPERATIONAL: "Acesso da edição",
 };
 
 export type ViewerEdition = {
@@ -53,12 +59,15 @@ export type ViewerEdition = {
   startDate: string;
   endDate: string;
   operatingDays: string[];
+  permissions: PermissionGrant[];
 };
 
 export type Viewer = {
   name: string;
   username: string;
   mustChangePassword: boolean;
+  /** Coordenação geral da conta. Independente do acesso operacional de cada edição. */
+  generalCoordination: boolean;
   editions: ViewerEdition[];
 };
 
@@ -153,11 +162,6 @@ export const childPreviewSchema = z.object({
 
 export const childRegistrySorts = ["name_asc", "name_desc", "age_asc", "age_desc", "registered_asc", "registered_desc"] as const;
 export const childRegistryStatuses = ["NONE", "WAITLISTED", "RESERVED", "CONFIRMED", "CANCELLED"] as const;
-const childRegistryAgeGroups = CLASSROOM_BANDS.map((band) => band.ageGroup) as [
-  (typeof CLASSROOM_BANDS)[number]["ageGroup"],
-  ...(typeof CLASSROOM_BANDS)[number]["ageGroup"][],
-];
-
 const optionalRegistryAge = z.preprocess(
   (value) => value === "" || value === undefined || value === null ? undefined : value,
   z.coerce.number().int().min(0).max(120).optional(),
@@ -172,7 +176,10 @@ export const childRegistryQuerySchema = z.object({
   status: z.enum(childRegistryStatuses).optional(),
   ageMin: optionalRegistryAge,
   ageMax: optionalRegistryAge,
-  ageGroup: z.enum(childRegistryAgeGroups).optional(),
+  ageGroup: z.preprocess(
+    (value) => value === "" || value === undefined || value === null ? undefined : value,
+    z.string().trim().min(1).max(40).optional(),
+  ),
   classroomId: z.uuid().optional(),
   history: z.enum(["prior", "first"]).optional(),
   sort: z.enum(childRegistrySorts).default("name_asc"),
@@ -243,7 +250,7 @@ export const assistSchema = z.object({
 export const volunteerSchema = z.object({
   fullName: personNameSchema,
   phone: z.string().trim().max(20).optional(),
-  role: z.enum(["COORDINATION", "CLASS_COORDINATOR", "KITCHEN", "PURCHASING", "RECREATION", "FINANCE", "MONITOR"]),
+  role: z.enum(["COORDINATION", "CLASS_COORDINATOR", "KITCHEN", "PURCHASING", "RECREATION", "FINANCE", "MONITOR"]).optional(),
   teamId: z.uuid().nullable().optional(),
   classroomId: z.uuid().nullable().optional(),
   username: usernameSchema.optional(),
@@ -308,10 +315,11 @@ export type VolunteerRegistryItem = {
   volunteerId: string;
   fullName: string;
   participation: null | {
-    role: (typeof volunteerRoles)[number];
+    role: string;
     active: boolean;
     teamName: string | null;
     classroomName: string | null;
+    several?: boolean;
   };
   hasPriorParticipation: boolean;
 };
@@ -467,7 +475,7 @@ export const reopenSchema = z.object({
 }).strict();
 
 export const closeEditionSchema = z.object({
-  justification: z.string().trim().min(15, "Informe a justificativa do encerramento.").max(500),
+  confirmation: z.literal("ENCERRAR", { error: "Digite ENCERRAR para confirmar o encerramento." }),
 }).strict();
 
 export const presentationKinds = ["MUSIC", "THEATER", "PRAYER"] as const;
@@ -561,13 +569,6 @@ export const presentationAssignmentSchema = presentationAssignmentDraft.transfor
   return { date: value.date, kind: value.kind, prayerMoment: null, classroomId, freeResponsible: null };
 });
 
-export function classroomBandForCsvTurma(value: string) {
-  const bruto = value.trim().toLowerCase();
-  const texto = normalizeName(value);
-  if (!bruto) return null;
-  return CLASSROOM_BANDS.find((band) => band.ageGroup === bruto || band.ageGroup === texto || normalizeName(band.name) === texto) ?? null;
-}
-
 export type PresentationCsvLine = {
   date: string;
   kind: PresentationKind;
@@ -598,16 +599,12 @@ export function interpretarLinhaResponsavel(linha: {
     if (turma && livre) return { ok: false, message: "A oração usa turma ou responsável livre, não os dois." };
     if (!turma && !livre) return { ok: false, message: "A oração precisa de uma turma ou de um responsável livre." };
     if (livre && (livre.length < 2 || livre.length > 160)) return { ok: false, message: "Confira o nome do responsável livre." };
-    const faixa = turma ? classroomBandForCsvTurma(turma) : null;
-    if (turma && !faixa) return { ok: false, message: "A turma do CSV não corresponde a uma faixa da colônia." };
-    return { ok: true, value: { date: linha.data.trim(), kind, prayerMoment, turmaCsv: turma || null, ageGroup: faixa?.ageGroup ?? null, freeResponsible: livre || null } };
+    return { ok: true, value: { date: linha.data.trim(), kind, prayerMoment, turmaCsv: turma || null, ageGroup: turma || null, freeResponsible: livre || null } };
   }
   if (momentoTexto) return { ok: false, message: "Música e teatro não usam momento de oração." };
   if (livre) return { ok: false, message: "Música e teatro usam uma turma da edição." };
   if (!turma) return { ok: false, message: "Informe a turma responsável." };
-  const faixa = classroomBandForCsvTurma(turma);
-  if (!faixa) return { ok: false, message: "A turma do CSV não corresponde a uma faixa da colônia." };
-  return { ok: true, value: { date: linha.data.trim(), kind, prayerMoment: null, turmaCsv: turma, ageGroup: faixa.ageGroup, freeResponsible: null } };
+  return { ok: true, value: { date: linha.data.trim(), kind, prayerMoment: null, turmaCsv: turma, ageGroup: turma, freeResponsible: null } };
 }
 
 export function normalizeFreeResponsible(value: string) {

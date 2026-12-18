@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { legacyGrants } from "@colonia/shared";
 import {
   chamadaConcluida,
   chamadaInconsistente,
@@ -7,6 +8,10 @@ import {
   opcoesDiaChamada,
   podeAcompanharCriancas,
   podeAcompanharEquipe,
+  podeEncerrarChamada,
+  podeMarcarChamada,
+  podeMarcarEquipe,
+  podeReabrirChamada,
   podeRegistrarVisitantes,
   resumirChamadas,
   resumirEquipe,
@@ -68,14 +73,21 @@ test("o dia oficial libera registro e a consulta fora da lista continua visível
 });
 
 test("cada perfil acompanha só o próprio recorte", () => {
-  expect(podeAcompanharCriancas("COORDINATION")).toBe(true);
-  expect(podeAcompanharCriancas("CLASS_COORDINATOR")).toBe(true);
-  expect(podeAcompanharCriancas("KITCHEN")).toBe(false);
-  expect(podeAcompanharCriancas("MONITOR")).toBe(false);
-  expect(podeAcompanharEquipe("KITCHEN")).toBe(true);
-  expect(podeAcompanharEquipe("MONITOR")).toBe(false);
-  expect(podeRegistrarVisitantes("COORDINATION")).toBe(true);
-  expect(podeRegistrarVisitantes("CLASS_COORDINATOR")).toBe(false);
+  expect(podeAcompanharCriancas(legacyGrants("COORDINATION"))).toBe(true);
+  expect(podeAcompanharCriancas(legacyGrants("CLASS_COORDINATOR"))).toBe(true);
+  expect(podeAcompanharCriancas(legacyGrants("KITCHEN"))).toBe(false);
+  expect(podeAcompanharCriancas(legacyGrants("MONITOR"))).toBe(false);
+  expect(podeAcompanharEquipe(legacyGrants("KITCHEN"))).toBe(true);
+  expect(podeAcompanharEquipe(legacyGrants("MONITOR"))).toBe(false);
+  expect(podeRegistrarVisitantes(legacyGrants("COORDINATION"))).toBe(true);
+  expect(podeRegistrarVisitantes(legacyGrants("CLASS_COORDINATOR"))).toBe(false);
+  const dias = ["2027-01-16"];
+  expect(podeMarcarChamada(legacyGrants("CLASS_COORDINATOR"), false, dias, "2027-01-16")).toBe(true);
+  expect(podeMarcarChamada([{ permission: "attendance:read", scope: "own", classroomIds: [], teamIds: [] }], false, dias, "2027-01-16")).toBe(false);
+  expect(podeEncerrarChamada(legacyGrants("CLASS_COORDINATOR"), false, dias, "2027-01-16")).toBe(true);
+  expect(podeReabrirChamada([{ permission: "attendance:write", scope: "own", classroomIds: [], teamIds: [] }], false, dias, "2027-01-16")).toBe(false);
+  expect(podeMarcarEquipe(legacyGrants("KITCHEN"), false, dias, "2027-01-16")).toBe(true);
+  expect(podeMarcarEquipe(legacyGrants("KITCHEN"), true, dias, "2027-01-16")).toBe(false);
   expect(semTurmaVinculada("CLASS_COORDINATOR", null)).toBe(true);
   expect(semTurmaVinculada("CLASS_COORDINATOR", "sala")).toBe(false);
   expect(semTurmaVinculada("COORDINATION", null)).toBe(false);
@@ -88,5 +100,9 @@ test("a equipe agrupa pelo vínculo e conta só as marcações recebidas", () =>
     { volunteerId: "3", name: "Caio", role: "CLASS_COORDINATOR", team: null, classroom: "6 anos", status: null },
   ];
   expect(resumirEquipe(pessoas)).toEqual({ presentes: 1, ausentes: 1, semMarcacao: 1 });
+  expect(resumirEquipe([
+    ...pessoas,
+    { volunteerId: "1", name: "Ana", role: "SUPPORT", team: null, classroom: "10 anos", status: "PRESENT" },
+  ])).toEqual({ presentes: 1, ausentes: 1, semMarcacao: 1 });
   expect(gruposEquipe(pessoas).map((grupo) => [grupo.nome, grupo.pessoas.length])).toEqual([["Cozinha", 2], ["Turma 6 anos", 1]]);
 });

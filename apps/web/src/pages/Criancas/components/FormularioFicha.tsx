@@ -412,12 +412,8 @@ export function FormularioFicha({
             <p className="flex min-h-11 items-center rounded-2xl border border-dashed border-[#c5daf0] bg-[#f4f9fd] px-3 text-sm font-semibold text-brand-dark">
               {formatarDataBrasileira(detalhe.birthDate)}
             </p>
-            <p className="text-sm text-muted-foreground">
-              A data permanece como foi cadastrada, porque ela define a idade e
-              a turma.
-            </p>
           </div>
-          <Campo rotulo="Rua" erro={erros.street}>
+          <Campo rotulo="Logradouro" erro={erros.street}>
             <Entrada
               value={street}
               onChange={(evento) => setStreet(evento.target.value)}

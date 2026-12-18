@@ -110,6 +110,9 @@ export function FichaCrianca({
   carregando,
   erro,
   podeEditar,
+  podeExcluir,
+  podeConfirmar,
+  podeRegistrar,
   aoVoltar,
   aoAtualizar,
   aoExcluir,
@@ -119,6 +122,9 @@ export function FichaCrianca({
   carregando: boolean;
   erro: string;
   podeEditar: boolean;
+  podeExcluir: boolean;
+  podeConfirmar: boolean;
+  podeRegistrar: boolean;
   aoVoltar: () => void;
   aoAtualizar: () => void;
   aoExcluir: (nome: string) => void;
@@ -145,11 +151,9 @@ export function FichaCrianca({
   const temEndereco = Boolean(
     endereco && (endereco.street || endereco.neighborhood || endereco.number),
   );
-  const podeConfirmar = podeEditar && matricula?.status === "WAITLISTED";
-  const podeExcluir = podeEditar;
+  const podeConfirmarMatricula = podeConfirmar && matricula?.status === "WAITLISTED";
   const podeRegistrarOcorrencia =
-    !edicao.readOnly &&
-    (edicao.role === "COORDINATION" || edicao.role === "CLASS_COORDINATOR") &&
+    podeRegistrar &&
     matricula?.status === "CONFIRMED" &&
     Boolean(matricula?.enrollmentId);
   const semCuidados = Boolean(
@@ -187,7 +191,7 @@ export function FichaCrianca({
               matricula.status)
             : "Sem matrícula nesta edição"}
         </span>
-        {podeConfirmar && !editando ? (
+        {podeConfirmarMatricula && !editando ? (
           <Button
             type="button"
             className={cn(

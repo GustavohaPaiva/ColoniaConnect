@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createApp } from "./app.js";
+import { montarEstruturaDeTeste } from "./estrutura-teste.js";
+import { concederAcessoDePapel, gravarConcessoesDoPapel } from "./concessoes.js";
 import { connectDatabase } from "./db.js";
 import { hashPassword } from "./security.js";
 
@@ -38,8 +40,10 @@ integration("presentation assignments stay inside the edition and the coordinati
       { editionId: edition.id, volunteerId: coordination.volunteerId, role: "COORDINATION" },
       { editionId: elsewhere.id, volunteerId: coordination.volunteerId, role: "COORDINATION" },
     ] });
-    expect((await send("POST", `editions/${edition.id}/structure`, coord, {})).statusCode).toBe(204);
-    expect((await send("POST", `editions/${elsewhere.id}/structure`, coord, {})).statusCode).toBe(204);
+    await concederAcessoDePapel(db, edition.id, coordination.volunteerId, "COORDINATION");
+    await concederAcessoDePapel(db, elsewhere.id, coordination.volunteerId, "COORDINATION");
+    await montarEstruturaDeTeste(db, edition.id);
+    await montarEstruturaDeTeste(db, elsewhere.id);
     expect((await send("PUT", `editions/${edition.id}/operating-days`, coord, { dates: ["2027-01-09", "2027-01-10", "2027-01-17"] })).statusCode).toBe(200);
     const room = (editionId: string, ageGroup: string) => db.classroom.findFirstOrThrow({ where: { editionId, ageGroup } });
     const six = await room(edition.id, "6");
@@ -50,6 +54,8 @@ integration("presentation assignments stay inside the edition and the coordinati
     const foreign = await room(elsewhere.id, "6");
     const kitchenTeam = await db.team.findFirstOrThrow({ where: { editionId: edition.id, name: "Cozinha" } });
     await db.editionAssignment.create({ data: { editionId: edition.id, volunteerId: kitchen.volunteerId, role: "KITCHEN", teamId: kitchenTeam.id } });
+    await concederAcessoDePapel(db, edition.id, kitchen.volunteerId, "KITCHEN", { teamId: kitchenTeam.id });
+    await gravarConcessoesDoPapel(db, edition.id, kitchen.volunteerId, "KITCHEN");
     const kitchenSession = await login(kitchen.username);
     const base = `editions/${edition.id}/presentation-assignments`;
 

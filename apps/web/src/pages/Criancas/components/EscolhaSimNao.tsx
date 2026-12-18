@@ -1,7 +1,13 @@
 import { useId } from "react";
 import { cn } from "@/lib/utils";
 
-export function EscolhaSimNao({ nome, pergunta, valor, aoMudar, erro }: {
+export function EscolhaSimNao({
+  nome,
+  pergunta,
+  valor,
+  aoMudar,
+  erro,
+}: {
   nome: string;
   pergunta: string;
   valor: "" | "sim" | "nao";
@@ -12,7 +18,12 @@ export function EscolhaSimNao({ nome, pergunta, valor, aoMudar, erro }: {
   const erroId = erro ? `${nome}-erro` : undefined;
   return (
     <div className="grid gap-3">
-      <p id={perguntaId} className="text-sm font-semibold leading-snug text-[#243b56]">{pergunta}</p>
+      <p
+        id={perguntaId}
+        className="text-sm font-semibold leading-snug text-[#243b56]"
+      >
+        {pergunta}
+      </p>
       <div
         role="group"
         aria-labelledby={perguntaId}
@@ -31,7 +42,7 @@ export function EscolhaSimNao({ nome, pergunta, valor, aoMudar, erro }: {
               onClick={() => aoMudar(opcao)}
               className={cn(
                 "min-h-11 rounded-full border px-4 text-sm font-semibold transition-colors",
-                "focus-visible:outline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#287bcd]",
+                "focus-visible:outline focus-visible:outline-offset-2 focus-visible:outline-[#287bcd]",
                 ativo
                   ? "border-[#1c5490] bg-[#1c5490] text-white shadow-[0_8px_16px_#1c549033]"
                   : "border-[#c5d7ea] bg-white text-[#243b56] hover:border-[#287bcd] hover:bg-[#eaf3fc]",
@@ -42,7 +53,15 @@ export function EscolhaSimNao({ nome, pergunta, valor, aoMudar, erro }: {
           );
         })}
       </div>
-      {erro ? <p id={erroId} role="alert" className="text-sm font-medium text-feedback-error">{erro}</p> : null}
+      {erro ? (
+        <p
+          id={erroId}
+          role="alert"
+          className="text-sm font-medium text-feedback-error"
+        >
+          {erro}
+        </p>
+      ) : null}
     </div>
   );
 }

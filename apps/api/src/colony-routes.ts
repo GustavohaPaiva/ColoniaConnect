@@ -1,12 +1,15 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
-  CLASSROOM_BANDS, SECTOR_TEAMS, ageOn, buildEditionDraft, closeEditionSchema, dateYear, defaultOperationalDay,
+  ageOn, buildEditionDraft, closeEditionSchema, dateYear, defaultOperationalDay,
   eachDate, editionCreateSchema, isWeekendDate, isoDate, isoDateSchema, kitchenView, marksSchema,
   menuSchema, operatingDaysSchema, reopenSchema, sortedUniqueDates, todayInSaoPaulo, visitorSchema,
 } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import type { createAccess, Scope } from "./access.js";
+import { allows, allowsClassroom, classroomsOf } from "./alcance.js";
+import { destinoVisivel, podeRegistrarPessoa, resumirPresenca, rosterDaEdicao } from "./atuacao.js";
+import { edicoesComPermissao, prepararCoordenacaoDaNovaEdicao } from "./concessoes.js";
 import { resolveEnrollment } from "./enrollment-flow.js";
 import { HttpError, readInput } from "./http.js";
 
@@ -36,18 +39,6 @@ async function assertRecordableCallDate(db: PrismaClient, edition: Scope["editio
   if (operatingDays.length === 0) throw new HttpError(400, "Cadastre os dias oficiais de funcionamento antes de registrar a chamada.");
   if (!operatingDays.includes(bounded)) throw new HttpError(400, "A data precisa ser um dos dias de funcionamento da edição.");
   return bounded;
-}
-
-function filtroEquipe(scope: Scope) {
-  if (scope.role === "COORDINATION") return {};
-  if (scope.role === "CLASS_COORDINATOR") return scope.classroomId ? { classroomId: scope.classroomId } : null;
-  return scope.teamId ? { teamId: scope.teamId } : null;
-}
-
-function podeMarcarEquipe(scope: Scope, assignment: { teamId: string | null; classroomId: string | null }) {
-  if (scope.role === "COORDINATION") return true;
-  if (scope.role === "CLASS_COORDINATOR") return Boolean(scope.classroomId && assignment.classroomId === scope.classroomId);
-  return Boolean(scope.teamId && assignment.teamId === scope.teamId);
 }
 
 const vinculosDaEdicao = [
@@ -97,9 +88,24 @@ function enrollmentTotals(rows: ReadonlyArray<{ status: string; _count: number }
   };
 }
 
-async function callState(db: PrismaClient, editionId: string, date: string, classroomId?: string) {
+const statusQuery = z.object({
+  status: z.enum(["active", "inactive", "all"]).default("active"),
+}).strict();
+
+function filtroAtivo(status: "active" | "inactive" | "all") {
+  if (status === "all") return {};
+  return { active: status === "active" };
+}
+
+async function callState(db: PrismaClient, editionId: string, date: string, classroomId?: string | string[]) {
   const classrooms = await db.classroom.findMany({
-    where: { editionId, ...(classroomId ? { id: classroomId } : {}) },
+    where: {
+      editionId,
+      AND: [
+        ...(Array.isArray(classroomId) ? [{ id: { in: classroomId } }] : classroomId ? [{ id: classroomId }] : []),
+        { OR: [{ active: true }, { enrollments: { some: { status: "CONFIRMED" } } }] },
+      ],
+    },
     orderBy: { minAge: "asc" },
     include: {
       enrollments: { where: { status: "CONFIRMED" }, include: { child: { select: { fullName: true } }, attendance: { where: { date: new Date(`${date}T00:00:00.000Z`) } } }, orderBy: { child: { fullName: "asc" } } },
@@ -125,11 +131,21 @@ async function callState(db: PrismaClient, editionId: string, date: string, clas
   });
 }
 
-export function registerColony(app: FastifyInstance, db: PrismaClient, access: Access) {
+export function registerColony(
+  app: FastifyInstance,
+  db: PrismaClient,
+  access: Access,
+  relogio: { now?: () => Date; beforeEditionCloseCommit?: () => Promise<void> } = {},
+) {
+  const agora = relogio.now ?? (() => new Date());
   app.get("/api/v1/editions", async (request, reply) => {
-    const actor = await access.requireCoordination(request, reply);
+    const actor = await access.requireAnywhere(request, reply, ["editions:read", "access:manage"]);
     if (!actor) return;
+    const leitura = await edicoesComPermissao(db, actor.volunteerId, "editions:read");
+    const administracao = await edicoesComPermissao(db, actor.volunteerId, "access:manage");
+    const permitidas = leitura === "todas" || administracao === "todas" ? "todas" : [...new Set([...leitura, ...administracao])];
     const rows = await db.edition.findMany({
+      where: permitidas === "todas" ? {} : { id: { in: permitidas } },
       orderBy: [{ year: "desc" }, { name: "asc" }],
       include: { operatingDays: { select: { date: true }, orderBy: { date: "asc" } }, _count: { select: { enrollments: true, classrooms: true, activities: true } } },
     });
@@ -147,7 +163,7 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
   });
 
   app.post("/api/v1/editions", async (request, reply) => {
-    const actor = await access.requireCoordination(request, reply);
+    const actor = await access.requireAnywhere(request, reply, "editions:create");
     if (!actor) return;
     const body = readInput(editionCreateSchema, request.body);
     const input = buildEditionDraft(body.year, body.name);
@@ -163,15 +179,16 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
           ageReferenceDate: new Date(`${input.ageReferenceDate}T00:00:00.000Z`),
         },
       });
-      await tx.editionAssignment.create({ data: { editionId: created.id, volunteerId: actor.volunteerId, role: "COORDINATION" } });
+      const coordenacao = await prepararCoordenacaoDaNovaEdicao(tx as PrismaClient, created.id, actor.volunteerId);
+      if (!coordenacao) throw new HttpError(403, "Acesso indisponível.");
       return created;
     });
     return reply.code(201).send({ id: edition.id });
   });
 
   app.delete("/api/v1/editions/:editionId", async (request, reply) => {
-    const actor = await access.requireCoordination(request, reply);
-    if (!actor) return;
+    const scope = await access.requireEditionCatalog(request, reply, readInput(editionParams, request.params).editionId, "editions:delete", false);
+    if (!scope) return;
     const { editionId } = readInput(editionParams, request.params);
     const edition = await db.edition.findUnique({
       where: { id: editionId },
@@ -196,7 +213,7 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
 
   app.get("/api/v1/editions/:editionId", async (request, reply) => {
     const { editionId } = readInput(editionParams, request.params);
-    const scope = await access.requireEditionCatalog(request, reply, editionId, false);
+    const scope = await access.requireEditionCatalog(request, reply, editionId, ["editions:read", "access:manage"], false);
     if (!scope) return;
     const operatingDays = await operatingDaySet(db, editionId);
     return {
@@ -213,7 +230,7 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
 
   app.patch("/api/v1/editions/:editionId", async (request, reply) => {
     const { editionId } = readInput(editionParams, request.params);
-    const scope = await access.requireEditionCatalog(request, reply, editionId, true);
+    const scope = await access.requireEditionCatalog(request, reply, editionId, "editions:edit", true);
     if (!scope) return;
     const body = readInput(z.object({
       name: z.string().trim().min(3).max(120).optional(),
@@ -234,7 +251,7 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
 
   app.put("/api/v1/editions/:editionId/operating-days", async (request, reply) => {
     const { editionId } = readInput(editionParams, request.params);
-    const scope = await access.requireEditionCatalog(request, reply, editionId, true);
+    const scope = await access.requireEditionCatalog(request, reply, editionId, "editions:edit", true);
     if (!scope) return;
     const body = readInput(operatingDaysSchema, request.body);
     const dates = sortedUniqueDates(body.dates);
@@ -290,33 +307,16 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
     return { dates };
   });
 
-  app.post("/api/v1/editions/:editionId/structure", async (request, reply) => {
-    const { editionId } = readInput(editionParams, request.params);
-    const scope = await access.requireEditionCatalog(request, reply, editionId, true);
-    if (!scope) return;
-    await db.$transaction(async (tx) => {
-      for (const band of CLASSROOM_BANDS) {
-        await tx.classroom.upsert({
-          where: { editionId_name: { editionId, name: band.name } },
-          create: { editionId, name: band.name, ageGroup: band.ageGroup, minAge: band.minAge, maxAge: band.maxAge, capacity: 20 },
-          update: { ageGroup: band.ageGroup, minAge: band.minAge, maxAge: band.maxAge },
-        });
-      }
-      for (const team of SECTOR_TEAMS) {
-        await tx.team.upsert({ where: { editionId_name: { editionId, name: team.name } }, create: { editionId, name: team.name }, update: {} });
-      }
-    });
-    return reply.code(204).send();
-  });
-
   app.get("/api/v1/editions/:editionId/classrooms", async (request, reply) => {
     const { editionId } = readInput(editionParams, request.params);
+    const { status } = readInput(statusQuery, request.query);
     const scope = await access.requireEdition(request, reply, editionId, "classrooms:read", false);
     if (!scope) return;
-    if (scope.role === "CLASS_COORDINATOR" && !scope.classroomId) return [];
+    const ids = classroomsOf(scope, "classrooms:read");
+    if (ids !== "all" && ids.length === 0) return [];
     const rows = await db.classroom.findMany({
-      where: { editionId, ...(scope.role === "CLASS_COORDINATOR" ? { id: scope.classroomId! } : {}) },
-      select: { id: true, name: true, ageGroup: true, capacity: true, minAge: true, maxAge: true },
+      where: { editionId, ...filtroAtivo(status), ...(ids === "all" ? {} : { id: { in: ids } }) },
+      select: { id: true, name: true, ageGroup: true, capacity: true, minAge: true, maxAge: true, active: true },
       orderBy: { minAge: "asc" },
     });
     const counts = await db.enrollment.groupBy({ by: ["classroomId", "status"], where: { editionId, classroomId: { in: rows.map((row) => row.id) } }, _count: true });
@@ -330,12 +330,12 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
     const params = readInput(callParams, request.params);
     const scope = await access.requireEdition(request, reply, params.editionId, "classrooms:read", false);
     if (!scope) return;
-    if (scope.role === "CLASS_COORDINATOR" && scope.classroomId !== params.classroomId) {
+    if (!allowsClassroom(scope, "classrooms:read", params.classroomId)) {
       return reply.code(403).send({ message: "Acesso indisponível." });
     }
     const classroom = await db.classroom.findFirst({
       where: { id: params.classroomId, editionId: params.editionId },
-      select: { id: true, name: true, ageGroup: true, capacity: true, minAge: true, maxAge: true },
+      select: { id: true, name: true, ageGroup: true, capacity: true, minAge: true, maxAge: true, active: true },
     });
     if (!classroom) return reply.code(404).send({ message: "Turma não encontrada." });
     const reference = isoDate(scope.edition.ageReferenceDate);
@@ -347,11 +347,7 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
         take: 501,
         select: { id: true, status: true, registeredAt: true, child: { select: { id: true, fullName: true, birthDate: true } } },
       }),
-      db.editionAssignment.findMany({
-        where: { editionId: params.editionId, classroomId: classroom.id, active: true },
-        orderBy: { volunteer: { fullName: "asc" } },
-        select: { volunteerId: true, role: true, volunteer: { select: { fullName: true } } },
-      }),
+      rosterDaEdicao(db, params.editionId),
     ]);
     const children = enrollments.slice(0, 500);
     return {
@@ -366,7 +362,7 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
         registeredAt: row.registeredAt,
       })),
       childrenTruncated: enrollments.length > 500,
-      staff: staff.map((row) => ({ volunteerId: row.volunteerId, name: row.volunteer.fullName, role: row.role })),
+      staff: staff.filter((row) => row.classroomId === classroom.id).map((row) => ({ volunteerId: row.volunteerId, name: row.name, role: row.role })),
     };
   });
 
@@ -375,9 +371,10 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
     const query = readInput(z.object({ cursor: z.uuid().optional() }).strict(), request.query);
     const scope = await access.requireEdition(request, reply, editionId, "enrollments:read", false);
     if (!scope) return;
-    if (scope.role === "CLASS_COORDINATOR" && !scope.classroomId) return reply.code(403).send({ message: "Acesso indisponível." });
+    const ids = classroomsOf(scope, "enrollments:read");
+    if (ids !== "all" && ids.length === 0) return reply.code(403).send({ message: "Acesso indisponível." });
     if (query.cursor && !await db.enrollment.findFirst({ where: { id: query.cursor, editionId }, select: { id: true } })) throw new HttpError(400, "Confira os dados informados.");
-    const where = { editionId, ...(scope.role === "CLASS_COORDINATOR" ? { classroomId: scope.classroomId } : {}) };
+    const where = { editionId, ...(ids === "all" ? {} : { classroomId: { in: ids } }) };
     const rows = await db.enrollment.findMany({
       where, ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}), take: 26,
       orderBy: [{ registeredAt: "asc" }, { id: "asc" }],
@@ -393,6 +390,13 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
       const body = readInput(z.object({ classroomId: z.uuid().optional() }).strict(), request.body ?? {});
       const scope = await access.requireEdition(request, reply, params.editionId, "enrollments:manage", true);
       if (!scope) return;
+      const enrollment = await db.enrollment.findFirst({ where: { id: params.enrollmentId, editionId: params.editionId }, select: { classroomId: true } });
+      if (!enrollment) return reply.code(404).send({ message: "Inscrição não encontrada." });
+      const sala = enrollment.classroomId;
+      if (sala && !allowsClassroom(scope, "enrollments:manage", sala)) return reply.code(403).send({ message: "Acesso indisponível." });
+      if (!sala && (!body.classroomId || !allowsClassroom(scope, "enrollments:manage", body.classroomId))) {
+        return reply.code(403).send({ message: "Acesso indisponível." });
+      }
       await resolveEnrollment(db, { action, ...params, actorId: scope.actor.userId, classroomId: body.classroomId });
       return reply.code(204).send();
     });
@@ -402,7 +406,8 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
     const { editionId } = readInput(editionParams, request.params);
     const scope = await access.requireEdition(request, reply, editionId, "tasks:read", false);
     if (!scope) return;
-    return db.team.findMany({ where: { editionId }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+    const { status } = readInput(statusQuery, request.query);
+    return db.team.findMany({ where: { editionId, ...filtroAtivo(status) }, select: { id: true, name: true, active: true }, orderBy: { name: "asc" } });
   });
 
   app.get("/api/v1/editions/:editionId/calls", async (request, reply) => {
@@ -410,21 +415,21 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
     const scope = await access.requireEdition(request, reply, editionId, "attendance:read", false);
     if (!scope) return;
     const date = dateWithin(scope.edition, readInput(z.object({ date: isoDateSchema }).strict(), request.query).date);
-    if (scope.role === "CLASS_COORDINATOR" && !scope.classroomId) return { date, calls: [], visitors: null };
-    const classroomId = scope.role === "CLASS_COORDINATOR" ? scope.classroomId ?? undefined : undefined;
+    const ids = classroomsOf(scope, "attendance:read");
+    if (ids !== "all" && ids.length === 0) return { date, calls: [], visitors: null };
     const day = new Date(`${date}T00:00:00.000Z`);
     const [calls, visitors] = await Promise.all([
-      callState(db, editionId, date, classroomId),
-      scope.role === "COORDINATION" ? db.visitorDay.findUnique({ where: { editionId_date: { editionId, date: day } }, select: { count: true } }) : Promise.resolve(null),
+      callState(db, editionId, date, ids === "all" ? undefined : ids),
+      allows(scope, "visitors:write") ? db.visitorDay.findUnique({ where: { editionId_date: { editionId, date: day } }, select: { count: true } }) : Promise.resolve(null),
     ]);
-    return { date, calls, visitors: scope.role === "COORDINATION" ? visitors?.count ?? null : null };
+    return { date, calls, visitors: allows(scope, "visitors:write") ? visitors?.count ?? null : null };
   });
 
   app.put("/api/v1/editions/:editionId/calls/:classroomId", async (request, reply) => {
     const params = readInput(callParams, request.params);
     const scope = await access.requireEdition(request, reply, params.editionId, "attendance:write", true);
     if (!scope) return;
-    if (scope.role === "CLASS_COORDINATOR" && scope.classroomId !== params.classroomId) return reply.code(403).send({ message: "Acesso indisponível." });
+    if (!allowsClassroom(scope, "attendance:write", params.classroomId)) return reply.code(403).send({ message: "Acesso indisponível." });
     const body = readInput(marksSchema, request.body);
     const date = await assertRecordableCallDate(db, scope.edition, body.date);
     const day = new Date(`${date}T00:00:00.000Z`);
@@ -448,9 +453,9 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
 
   app.post("/api/v1/editions/:editionId/calls/:classroomId/close", async (request, reply) => {
     const params = readInput(callParams, request.params);
-    const scope = await access.requireEdition(request, reply, params.editionId, "attendance:write", true);
+    const scope = await access.requireEdition(request, reply, params.editionId, "attendance:close", true);
     if (!scope) return;
-    if (scope.role === "CLASS_COORDINATOR" && scope.classroomId !== params.classroomId) return reply.code(403).send({ message: "Acesso indisponível." });
+    if (!allowsClassroom(scope, "attendance:close", params.classroomId)) return reply.code(403).send({ message: "Acesso indisponível." });
     const date = await assertRecordableCallDate(db, scope.edition, readInput(z.object({ date: isoDateSchema }).strict(), request.body).date);
     const day = new Date(`${date}T00:00:00.000Z`);
     await db.$transaction(async (tx) => {
@@ -474,7 +479,7 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
     const params = readInput(callParams, request.params);
     const scope = await access.requireEdition(request, reply, params.editionId, "attendance:reopen", true);
     if (!scope) return;
-    if (scope.role === "CLASS_COORDINATOR" && scope.classroomId !== params.classroomId) return reply.code(403).send({ message: "Acesso indisponível." });
+    if (!allowsClassroom(scope, "attendance:reopen", params.classroomId)) return reply.code(403).send({ message: "Acesso indisponível." });
     const body = readInput(reopenSchema, request.body);
     const date = await assertRecordableCallDate(db, scope.edition, body.date);
     const day = new Date(`${date}T00:00:00.000Z`);
@@ -494,18 +499,22 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
     if (!scope) return;
     const date = dateWithin(scope.edition, readInput(z.object({ date: isoDateSchema }).strict(), request.query).date);
     const day = new Date(`${date}T00:00:00.000Z`);
-    const filtro = filtroEquipe(scope);
-    if (!filtro) return { date, present: 0, unmarked: 0, people: [] };
-    const assignments = await db.editionAssignment.findMany({
-      where: { editionId, active: true, ...filtro },
-      include: { volunteer: { select: { id: true, fullName: true, staffAttendance: { where: { editionId, date: day } } } }, team: { select: { name: true } }, classroom: { select: { name: true } } },
-      orderBy: { volunteer: { fullName: "asc" } },
+    const [roster, marks] = await Promise.all([
+      rosterDaEdicao(db, editionId),
+      db.staffAttendance.findMany({ where: { editionId, date: day }, select: { volunteerId: true, status: true } }),
+    ]);
+    const situacao = new Map(marks.map((mark) => [mark.volunteerId, mark.status]));
+    const people = roster.filter((item) => destinoVisivel(scope, "staff:read", item)).map((item) => {
+      const status = situacao.get(item.volunteerId);
+      return {
+        volunteerId: item.volunteerId, name: item.name, role: item.role, team: item.teamName, classroom: item.classroomName,
+        status: status === "PRESENT" || status === "ABSENT" ? status : null,
+      };
     });
-    const people = assignments.map((item) => ({
-      volunteerId: item.volunteer.id, name: item.volunteer.fullName, role: item.role, team: item.team?.name ?? null, classroom: item.classroom?.name ?? null,
-      status: item.volunteer.staffAttendance[0]?.status === "PRESENT" || item.volunteer.staffAttendance[0]?.status === "ABSENT" ? item.volunteer.staffAttendance[0].status : null,
-    }));
-    return { date, present: people.filter((person) => person.status === "PRESENT").length, unmarked: people.filter((person) => !person.status).length, people };
+    const presentes = new Set(people.filter((person) => person.status === "PRESENT").map((person) => person.volunteerId));
+    const marcadas = new Set(people.filter((person) => person.status).map((person) => person.volunteerId));
+    const pessoas = new Set(people.map((person) => person.volunteerId));
+    return { date, present: presentes.size, unmarked: [...pessoas].filter((id) => !marcadas.has(id)).length, people };
   });
 
   app.put("/api/v1/editions/:editionId/staff", async (request, reply) => {
@@ -515,14 +524,16 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
     const body = readInput(marksSchema, request.body);
     const date = await assertRecordableCallDate(db, scope.edition, body.date);
     const day = new Date(`${date}T00:00:00.000Z`);
+    const roster = await rosterDaEdicao(db, editionId);
     await db.$transaction(async (tx) => {
       for (const mark of body.marks) {
         if (!mark.volunteerId) throw new HttpError(400, "Informe a pessoa da equipe.");
-        const assignment = await tx.editionAssignment.findFirst({ where: { editionId, volunteerId: mark.volunteerId, active: true } });
-        if (!assignment || !podeMarcarEquipe(scope, assignment)) throw new HttpError(403, "A pessoa indicada está fora da sua equipe.");
+        const autorizados = roster.filter((item) => item.volunteerId === mark.volunteerId && destinoVisivel(scope, "staff:write", item));
+        if (!autorizados.length || !podeRegistrarPessoa(scope, "staff:write", roster, mark.volunteerId)) throw new HttpError(403, "A pessoa indicada está fora da sua equipe.");
+        const referencia = autorizados.length === 1 ? autorizados[0] : null;
         await tx.staffAttendance.upsert({
           where: { editionId_volunteerId_date: { editionId, volunteerId: mark.volunteerId, date: day } },
-          create: { editionId, volunteerId: mark.volunteerId, date: day, status: mark.status, teamId: assignment.teamId, classroomId: assignment.classroomId, markedById: scope.actor.userId },
+          create: { editionId, volunteerId: mark.volunteerId, date: day, status: mark.status, teamId: referencia?.teamId ?? null, classroomId: referencia?.classroomId ?? null, markedById: scope.actor.userId },
           update: { status: mark.status, markedById: scope.actor.userId },
         });
         await tx.staffAttendanceChange.create({ data: { editionId, volunteerId: mark.volunteerId, date: day, status: mark.status, actorId: scope.actor.userId } });
@@ -551,9 +562,9 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
     if (!scope) return;
     const date = dateWithin(scope.edition, readInput(z.object({ date: isoDateSchema }).strict(), request.query).date);
     const day = new Date(`${date}T00:00:00.000Z`);
-    const [calls, assignments, marks, visitors, menu] = await Promise.all([
+    const [calls, roster, marks, visitors, menu] = await Promise.all([
       callState(db, editionId, date),
-      db.editionAssignment.count({ where: { editionId, active: true } }),
+      rosterDaEdicao(db, editionId),
       db.staffAttendance.findMany({ where: { editionId, date: day }, select: { volunteerId: true, status: true } }),
       db.visitorDay.findUnique({ where: { editionId_date: { editionId, date: day } }, select: { count: true } }),
       db.dailyMenu.findUnique({ where: { editionId_date: { editionId, date: day } }, select: { breakfast: true, lunch: true, afternoonSnack: true } }),
@@ -574,8 +585,9 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
         notes: restriction.notes,
       })),
     })));
-    const staffPresent = new Set(marks.filter((mark) => mark.status === "PRESENT").map((mark) => mark.volunteerId)).size;
-    const staffUnmarked = assignments - marks.length;
+    const presenca = resumirPresenca(roster, marks);
+    const staffPresent = presenca.staffPresent;
+    const staffUnmarked = presenca.staffUnmarked;
     const childrenPartial = calls.some((call) => !call.complete);
     const staffPartial = staffUnmarked > 0;
     const visitorCount = visitors?.count ?? null;
@@ -610,7 +622,19 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
     const { editionId } = readInput(editionParams, request.params);
     const scope = await access.requireEdition(request, reply, editionId, "edition:close", false);
     if (!scope) return;
-    return { warnings: await closeWarnings(db, scope) };
+    const [activeAccesses, classrooms, teams] = await Promise.all([
+      db.editionAccess.count({ where: { editionId, active: true } }),
+      db.classroom.count({ where: { editionId } }),
+      db.team.count({ where: { editionId } }),
+    ]);
+    return {
+      name: scope.edition.name,
+      year: scope.edition.year,
+      activeAccesses,
+      classrooms,
+      teams,
+      warnings: await closeWarnings(db, scope, agora()),
+    };
   });
 
   app.post("/api/v1/editions/:editionId/close", async (request, reply) => {
@@ -618,12 +642,34 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
     const scope = await access.requireEdition(request, reply, editionId, "edition:close", true);
     if (!scope) return;
     if (scope.edition.status !== "ACTIVE") throw new HttpError(409, scope.edition.status === "CLOSED" ? "Esta edição já está encerrada e não pode ser reaberta." : "Ative a edição antes de encerrá-la.");
-    const body = readInput(closeEditionSchema, request.body);
-    const warnings = await closeWarnings(db, scope);
-    const closed = await db.edition.updateMany({ where: { id: editionId, status: "ACTIVE" }, data: { status: "CLOSED", closedAt: new Date(), closedById: scope.actor.userId, closeJustification: body.justification } });
-    if (!closed.count) throw new HttpError(409, "Esta edição já está encerrada e não pode ser reaberta.");
-    await db.auditLog.create({ data: { actorId: scope.actor.userId, editionId, action: "edition.closed" } });
-    return { closed: true, warnings };
+    readInput(closeEditionSchema, request.body);
+    const warnings = await closeWarnings(db, scope, agora());
+    const momento = agora();
+    const resultado = await db.$transaction(async (tx) => {
+      const bloqueada = await tx.$queryRaw<Array<{ status: string }>>`
+        SELECT status::text AS status FROM colonia.editions WHERE id = ${editionId}::uuid FOR UPDATE`;
+      if (bloqueada[0]?.status !== "ACTIVE") throw new HttpError(409, "Esta edição já está encerrada e não pode ser reaberta.");
+      const closed = await tx.edition.updateMany({
+        where: { id: editionId, status: "ACTIVE" },
+        data: { status: "CLOSED", closedAt: momento, closedById: scope.actor.userId, closeJustification: "Encerramento confirmado." },
+      });
+      if (!closed.count) throw new HttpError(409, "Esta edição já está encerrada e não pode ser reaberta.");
+      const revogados = await tx.editionAccess.updateMany({
+        where: { editionId, active: true },
+        data: { active: false, revokedAt: momento },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: scope.actor.userId,
+          editionId,
+          action: "edition.closed",
+          details: { revokedAccesses: revogados.count },
+        },
+      });
+      if (relogio.beforeEditionCloseCommit) await relogio.beforeEditionCloseCommit();
+      return { revokedAccesses: revogados.count };
+    });
+    return { closed: true, revokedAccesses: resultado.revokedAccesses, warnings };
   });
 
   void defaultOperationalDay;
@@ -631,7 +677,7 @@ export function registerColony(app: FastifyInstance, db: PrismaClient, access: A
   void ageOn;
 }
 
-async function closeWarnings(db: PrismaClient, scope: Scope) {
+async function closeWarnings(db: PrismaClient, scope: Scope, hoje = new Date()) {
   const warnings: string[] = [];
   const [tasks, occurrences] = await Promise.all([
     db.task.count({ where: { editionId: scope.edition.id, status: { in: ["PENDING_APPROVAL", "READY"] } } }),
@@ -639,7 +685,7 @@ async function closeWarnings(db: PrismaClient, scope: Scope) {
   ]);
   if (tasks) warnings.push(`${tasks} tarefa(s) ainda não concluída(s) ou cancelada(s).`);
   if (occurrences) warnings.push(`${occurrences} ocorrência(s) em aberto.`);
-  const today = todayInSaoPaulo();
+  const today = todayInSaoPaulo(hoje);
   const operating = await operatingDaySet(db, scope.edition.id);
   const days = operating.length > 0 ? operating : eachDate(isoDate(scope.edition.startDate), isoDate(scope.edition.endDate));
   for (const date of days) {

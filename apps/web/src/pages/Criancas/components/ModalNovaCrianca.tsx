@@ -10,9 +10,9 @@ import {
 import { HeartPulse, MapPin, Phone, UserRound } from "lucide-react";
 import {
   ageOn,
-  bandForAge,
   childInputSchema,
-  enrollmentAgeMessage,
+  classroomPlacementMessage,
+  matchClassroomForAge,
   medicationSchema,
   restrictionInputSchema,
 } from "@colonia/shared";
@@ -30,7 +30,7 @@ import {
   inscreverCrianca,
   salvarCuidados,
 } from "../criancas.api";
-import type { CorrespondenciaCrianca } from "../criancas.types";
+import type { CorrespondenciaCrianca, TurmaCrianca } from "../criancas.types";
 import { EscolhaSimNao } from "./EscolhaSimNao";
 
 type Resposta = "" | "sim" | "nao";
@@ -98,14 +98,16 @@ function mascaraTelefone(valor: string) {
   return `(${digitos.slice(0, 2)}) ${digitos.slice(2, 7)}-${digitos.slice(7)}`;
 }
 
-function previsao(nascimento: string, referencia: string) {
+function previsao(nascimento: string, referencia: string, turmas: TurmaCrianca[], prontas: boolean) {
   if (!nascimento) return null;
   try {
     const idade = ageOn(nascimento, referencia);
+    if (!prontas) return { idade, bloqueio: null, turmaNome: null };
+    const destino = matchClassroomForAge(turmas.filter((turma) => turma.active !== false), idade);
     return {
       idade,
-      bloqueio: enrollmentAgeMessage(idade),
-      faixa: bandForAge(idade),
+      bloqueio: destino.ok ? null : classroomPlacementMessage(idade, destino),
+      turmaNome: destino.ok ? destino.classroom.name : null,
     };
   } catch {
     return null;
@@ -147,11 +149,15 @@ function Secao({
 
 export function ModalNovaCrianca({
   edicao,
+  turmas,
+  turmasProntas,
   aoFechar,
   aoAtualizar,
   aoConcluir,
 }: {
   edicao: ViewerEdition;
+  turmas: TurmaCrianca[];
+  turmasProntas: boolean;
   aoFechar: () => void;
   aoAtualizar: () => void;
   aoConcluir: (complemento?: string) => void;
@@ -176,7 +182,7 @@ export function ModalNovaCrianca({
   const [criancaExistenteId, setCriancaExistenteId] = useState("");
   const [confirmouNova, setConfirmouNova] = useState(false);
   const [matriculaId, setMatriculaId] = useState("");
-  const turma = previsao(formulario.birthDate, edicao.ageReferenceDate);
+  const turma = previsao(formulario.birthDate, edicao.ageReferenceDate, turmas, turmasProntas);
   const sujo =
     JSON.stringify(formulario) !== JSON.stringify(vazio) ||
     Boolean(criancaExistenteId || confirmouNova);
@@ -625,7 +631,7 @@ export function ModalNovaCrianca({
                     className="flex min-h-11 items-center rounded-2xl border border-dashed border-[#c5daf0] bg-[#f4f9fd] px-3 text-sm font-semibold text-brand-dark"
                   >
                     {turma
-                      ? `${turma.idade} ${turma.idade === 1 ? "ano" : "anos"}`
+                      ? `${turma.idade} ${turma.idade === 1 ? "ano" : "anos"}${turma.turmaNome ? ` · ${turma.turmaNome}` : ""}`
                       : "Aguardando a data de nascimento"}
                   </p>
                 </div>
@@ -921,7 +927,7 @@ export function ModalNovaCrianca({
               <div className="grid gap-4 sm:grid-cols-2">
                 <Campo
                   className="sm:col-span-2"
-                  rotulo="Rua"
+                  rotulo="Logradouro"
                   erro={erros.street}
                 >
                   <Entrada

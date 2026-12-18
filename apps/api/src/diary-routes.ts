@@ -3,7 +3,9 @@ import { z } from "zod";
 import { diaryEntrySchema, diaryEntryUpdateSchema, isoDate, isoDateSchema } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import type { createAccess, Scope } from "./access.js";
+import { allows, allowsClassroom } from "./alcance.js";
 import { podeAlterarRelato, podeExcluirRelato } from "./diary-access.js";
+import type { PermissionId } from "@colonia/shared";
 import { HttpError, readInput } from "./http.js";
 
 type Access = ReturnType<typeof createAccess>;
@@ -24,8 +26,12 @@ type RelatoAtual = {
   createdBy: { volunteer: { fullName: string } };
 };
 
+function modera(scope: Scope) {
+  return allows(scope, "diary:moderate");
+}
+
 function mutavel(scope: Scope, relato: { createdById: string; withdrawnAt: Date | null }) {
-  return podeAlterarRelato(scope.role, relato.createdById, scope.actor.userId, Boolean(relato.withdrawnAt));
+  return podeAlterarRelato(modera(scope), relato.createdById, scope.actor.userId, Boolean(relato.withdrawnAt));
 }
 
 function publicarResumo(scope: Scope, relato: RelatoAtual) {
@@ -41,7 +47,7 @@ function publicarResumo(scope: Scope, relato: RelatoAtual) {
     withdrawnAt: relato.withdrawnAt,
     editable: podeMudar,
     withdrawable: podeMudar,
-    deletable: podeExcluirRelato(scope.role, relato.createdById, scope.actor.userId),
+    deletable: podeExcluirRelato(modera(scope), relato.createdById, scope.actor.userId),
   };
 }
 
@@ -60,20 +66,19 @@ async function assertDiaOficial(db: PrismaClient, edition: Scope["edition"], dat
   return date;
 }
 
-function assertTurmaDoPapel(scope: Scope, classroomId: string) {
-  if (scope.role === "CLASS_COORDINATOR" && scope.classroomId !== classroomId) {
-    throw new HttpError(403, "Acesso indisponível.");
-  }
+function assertTurma(scope: Scope, permission: PermissionId, classroomId: string) {
+  if (!allowsClassroom(scope, permission, classroomId)) throw new HttpError(403, "Acesso indisponível.");
 }
 
-async function assertTurmaDaEdicao(db: PrismaClient, editionId: string, classroomId: string) {
-  const turma = await db.classroom.findFirst({ where: { id: classroomId, editionId }, select: { id: true } });
+async function assertTurmaDaEdicao(db: PrismaClient, editionId: string, classroomId: string, exigirAtiva = false) {
+  const turma = await db.classroom.findFirst({ where: { id: classroomId, editionId }, select: { id: true, active: true } });
   if (!turma) throw new HttpError(404, "Turma não encontrada.");
+  if (exigirAtiva && !turma.active) throw new HttpError(409, "Esta turma está inativa e não recebe novas atribuições.");
 }
 
 function assertPodeAlterar(scope: Scope, relato: { createdById: string; withdrawnAt: Date | null }) {
   if (relato.withdrawnAt) throw new HttpError(409, "Este relato foi retirado e não pode ser alterado.");
-  if (!podeAlterarRelato(scope.role, relato.createdById, scope.actor.userId, false)) {
+  if (!podeAlterarRelato(modera(scope), relato.createdById, scope.actor.userId, false)) {
     throw new HttpError(403, "Acesso indisponível.");
   }
 }
@@ -84,7 +89,7 @@ export function registerDiary(app: FastifyInstance, db: PrismaClient, access: Ac
     const date = readInput(z.object({ date: isoDateSchema }).strict(), request.query).date;
     const scope = await access.requireEdition(request, reply, params.editionId, "diary:read", false);
     if (!scope) return;
-    assertTurmaDoPapel(scope, params.classroomId);
+    assertTurma(scope, "diary:read", params.classroomId);
     await assertTurmaDaEdicao(db, params.editionId, params.classroomId);
     const entries = await db.classroomDiaryEntry.findMany({
       where: { editionId: params.editionId, classroomId: params.classroomId, date: new Date(`${date}T00:00:00.000Z`) },
@@ -101,7 +106,7 @@ export function registerDiary(app: FastifyInstance, db: PrismaClient, access: Ac
     const params = readInput(entryParams, request.params);
     const scope = await access.requireEdition(request, reply, params.editionId, "diary:read", false);
     if (!scope) return;
-    assertTurmaDoPapel(scope, params.classroomId);
+    assertTurma(scope, "diary:read", params.classroomId);
     const entry = await db.classroomDiaryEntry.findFirst({
       where: { id: params.entryId, editionId: params.editionId, classroomId: params.classroomId },
       select: {
@@ -131,12 +136,12 @@ export function registerDiary(app: FastifyInstance, db: PrismaClient, access: Ac
 
   app.post("/api/v1/editions/:editionId/classrooms/:classroomId/diary", async (request, reply) => {
     const params = readInput(diaryParams, request.params);
-    const scope = await access.requireEdition(request, reply, params.editionId, "diary:write", true);
+    const scope = await access.requireEdition(request, reply, params.editionId, "diary:create", true);
     if (!scope) return;
-    assertTurmaDoPapel(scope, params.classroomId);
+    assertTurma(scope, "diary:create", params.classroomId);
     const input = readInput(diaryEntrySchema, request.body);
     const date = await assertDiaOficial(db, scope.edition, input.date);
-    await assertTurmaDaEdicao(db, params.editionId, params.classroomId);
+    await assertTurmaDaEdicao(db, params.editionId, params.classroomId, true);
     const day = new Date(`${date}T00:00:00.000Z`);
     const created = await db.$transaction(async (tx) => {
       const entry = await tx.classroomDiaryEntry.create({
@@ -168,9 +173,9 @@ export function registerDiary(app: FastifyInstance, db: PrismaClient, access: Ac
 
   app.patch("/api/v1/editions/:editionId/classrooms/:classroomId/diary/:entryId", async (request, reply) => {
     const params = readInput(entryParams, request.params);
-    const scope = await access.requireEdition(request, reply, params.editionId, "diary:write", true);
+    const scope = await access.requireEdition(request, reply, params.editionId, "diary:edit", true);
     if (!scope) return;
-    assertTurmaDoPapel(scope, params.classroomId);
+    assertTurma(scope, "diary:edit", params.classroomId);
     const input = readInput(diaryEntryUpdateSchema, request.body);
     const current = await db.classroomDiaryEntry.findFirst({
       where: { id: params.entryId, editionId: params.editionId, classroomId: params.classroomId },
@@ -201,9 +206,9 @@ export function registerDiary(app: FastifyInstance, db: PrismaClient, access: Ac
 
   app.post("/api/v1/editions/:editionId/classrooms/:classroomId/diary/:entryId/withdraw", async (request, reply) => {
     const params = readInput(entryParams, request.params);
-    const scope = await access.requireEdition(request, reply, params.editionId, "diary:write", true);
+    const scope = await access.requireEdition(request, reply, params.editionId, "diary:edit", true);
     if (!scope) return;
-    assertTurmaDoPapel(scope, params.classroomId);
+    assertTurma(scope, "diary:edit", params.classroomId);
     readInput(z.object({}).strict(), request.body ?? {});
     const current = await db.classroomDiaryEntry.findFirst({
       where: { id: params.entryId, editionId: params.editionId, classroomId: params.classroomId },
@@ -234,15 +239,15 @@ export function registerDiary(app: FastifyInstance, db: PrismaClient, access: Ac
 
   app.delete("/api/v1/editions/:editionId/classrooms/:classroomId/diary/:entryId", async (request, reply) => {
     const params = readInput(entryParams, request.params);
-    const scope = await access.requireEdition(request, reply, params.editionId, "diary:write", true);
+    const scope = await access.requireEdition(request, reply, params.editionId, "diary:delete", true);
     if (!scope) return;
-    assertTurmaDoPapel(scope, params.classroomId);
+    assertTurma(scope, "diary:delete", params.classroomId);
     const current = await db.classroomDiaryEntry.findFirst({
       where: { id: params.entryId, editionId: params.editionId, classroomId: params.classroomId },
       select: { id: true, createdById: true },
     });
     if (!current) return reply.code(404).send({ message: "Relato não encontrado." });
-    if (!podeExcluirRelato(scope.role, current.createdById, scope.actor.userId)) throw new HttpError(403, "Acesso indisponível.");
+    if (!podeExcluirRelato(modera(scope), current.createdById, scope.actor.userId)) throw new HttpError(403, "Acesso indisponível.");
     await db.$transaction(async (tx) => {
       await tx.classroomDiaryRevision.deleteMany({ where: { entryId: current.id } });
       await tx.classroomDiaryEntry.delete({ where: { id: current.id } });

@@ -1,3 +1,4 @@
+import { concederAcessoDePapel, gravarConcessoesDoPapel } from "../apps/api/src/concessoes.js";
 import { hashPassword } from "../apps/api/src/security.js";
 import { connectDatabase } from "../apps/api/src/db.js";
 
@@ -22,43 +23,36 @@ const edition = await db.edition.upsert({
 async function person(username: string, fullName: string, role: "COORDINATION" | "CLASS_COORDINATOR" | "KITCHEN" | "PURCHASING" | "RECREATION" | "FINANCE", extra: { teamId?: string; classroomId?: string; mustChangePassword?: boolean } = {}) {
   const existing = await db.user.findUnique({ where: { username }, include: { volunteer: true } });
   const user = existing ?? await db.user.create({ data: { username, passwordHash, mustChangePassword: extra.mustChangePassword ?? false, volunteer: { create: { fullName } } }, include: { volunteer: true } });
-  await db.editionAssignment.upsert({
-    where: { editionId_volunteerId: { editionId: edition.id, volunteerId: user.volunteerId } },
-    update: { role, active: true, teamId: extra.teamId ?? null, classroomId: extra.classroomId ?? null },
-    create: { editionId: edition.id, volunteerId: user.volunteerId, role, teamId: extra.teamId ?? null, classroomId: extra.classroomId ?? null },
-  });
+  await concederAcessoDePapel(db, edition.id, user.volunteerId, role, { classroomId: extra.classroomId, teamId: extra.teamId });
+  await gravarConcessoesDoPapel(db, edition.id, user.volunteerId, role);
   return user;
 }
 
-const bands = [
-  ["4-5", "4 e 5 anos", 4, 5], ["6", "6 anos", 6, 6], ["7", "7 anos", 7, 7], ["8", "8 anos", 8, 8],
-  ["9", "9 anos", 9, 9], ["10", "10 anos", 10, 10], ["11", "11 anos", 11, 11], ["12", "12 anos", 12, 12],
-  ["estagio", "Estágio", 13, 15],
-] as const;
-for (const [ageGroup, name, minAge, maxAge] of bands) {
-  await db.classroom.upsert({ where: { editionId_name: { editionId: edition.id, name } }, update: { ageGroup, minAge, maxAge, capacity: 20 }, create: { editionId: edition.id, name, ageGroup, minAge, maxAge, capacity: 20 } });
-}
-for (const name of ["Cozinha", "Compras", "Recreação", "Financeiro"]) {
-  await db.team.upsert({ where: { editionId_name: { editionId: edition.id, name } }, update: {}, create: { editionId: edition.id, name } });
-}
-const room = await db.classroom.findFirstOrThrow({ where: { editionId: edition.id, ageGroup: "6" } });
-const kitchen = await db.team.findFirstOrThrow({ where: { editionId: edition.id, name: "Cozinha" } });
-const purchasing = await db.team.findFirstOrThrow({ where: { editionId: edition.id, name: "Compras" } });
-const recreation = await db.team.findFirstOrThrow({ where: { editionId: edition.id, name: "Recreação" } });
-const finance = await db.team.findFirstOrThrow({ where: { editionId: edition.id, name: "Financeiro" } });
+// Demonstração local, com os registros que estas contas usam. Não preenche uma edição vazia com um modelo padrão.
+const room = await db.classroom.upsert({
+  where: { editionId_name: { editionId: edition.id, name: "6 anos" } },
+  update: {},
+  create: { editionId: edition.id, name: "6 anos", ageGroup: "6", minAge: 6, maxAge: 6, capacity: 20 },
+});
+const kitchen = await db.team.upsert({ where: { editionId_name: { editionId: edition.id, name: "Cozinha" } }, update: {}, create: { editionId: edition.id, name: "Cozinha" } });
+const purchasing = await db.team.upsert({ where: { editionId_name: { editionId: edition.id, name: "Compras" } }, update: {}, create: { editionId: edition.id, name: "Compras" } });
+const recreation = await db.team.upsert({ where: { editionId_name: { editionId: edition.id, name: "Recreação" } }, update: {}, create: { editionId: edition.id, name: "Recreação" } });
 const coordination = await person("coordenacao", "Coordenação de teste", "COORDINATION");
 await person("sala6", "Coordenador dos 6 anos", "CLASS_COORDINATOR", { classroomId: room.id });
 await person("cozinha", "Responsável da cozinha", "KITCHEN", { teamId: kitchen.id });
 await person("compras", "Responsável de compras", "PURCHASING", { teamId: purchasing.id });
 await person("recreacao", "Responsável da recreação", "RECREATION", { teamId: recreation.id });
-await person("financeiro", "Responsável financeiro", "FINANCE", { teamId: finance.id });
+await person("financeiro", "Responsável financeiro", "FINANCE");
 await person("troca.obrigatoria", "Troca obrigatória", "COORDINATION", { mustChangePassword: true });
 const monitor = await db.volunteer.upsert({ where: { id: "00000000-0000-4000-8000-000000000061" }, update: {}, create: { id: "00000000-0000-4000-8000-000000000061", fullName: "Monitor sem conta" } });
-await db.editionAssignment.upsert({
-  where: { editionId_volunteerId: { editionId: edition.id, volunteerId: monitor.id } },
-  update: { role: "MONITOR", teamId: kitchen.id, active: true },
-  create: { editionId: edition.id, volunteerId: monitor.id, role: "MONITOR", teamId: kitchen.id },
+const monitorNaCozinha = await db.participation.findFirst({
+  where: { editionId: edition.id, volunteerId: monitor.id, teamId: kitchen.id, active: true },
 });
+if (!monitorNaCozinha) {
+  await db.participation.create({
+    data: { editionId: edition.id, volunteerId: monitor.id, participationFunction: "MONITOR", teamId: kitchen.id, active: true },
+  });
+}
 
 const child = await db.child.upsert({
   where: { id: "00000000-0000-4000-8000-000000000161" }, update: {},

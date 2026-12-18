@@ -1,3 +1,4 @@
+import { hasGrant, type PermissionGrant } from "@colonia/shared";
 import { formatarDataBrasileira } from "../../lib/datas";
 import type { ChamadaTurma, PessoaEquipe } from "./chamada.types";
 
@@ -18,19 +19,32 @@ export type ResumoEquipe = {
 
 export type SituacaoChamada = "encerrada" | "inconsistente" | "pronta" | "pendente" | "vazia";
 
-const PAPEIS_CRIANCAS = new Set(["COORDINATION", "CLASS_COORDINATOR"]);
-const PAPEIS_EQUIPE = new Set(["COORDINATION", "CLASS_COORDINATOR", "KITCHEN", "PURCHASING", "RECREATION", "FINANCE"]);
-
-export function podeAcompanharCriancas(papel: string) {
-  return PAPEIS_CRIANCAS.has(papel);
+export function podeAcompanharCriancas(concessoes: readonly PermissionGrant[]) {
+  return hasGrant(concessoes, "attendance:read");
 }
 
-export function podeAcompanharEquipe(papel: string) {
-  return PAPEIS_EQUIPE.has(papel);
+export function podeAcompanharEquipe(concessoes: readonly PermissionGrant[]) {
+  return hasGrant(concessoes, "staff:read");
 }
 
-export function podeRegistrarVisitantes(papel: string) {
-  return papel === "COORDINATION";
+export function podeRegistrarVisitantes(concessoes: readonly PermissionGrant[]) {
+  return hasGrant(concessoes, "visitors:write");
+}
+
+export function podeMarcarChamada(concessoes: readonly PermissionGrant[], somenteLeitura: boolean, diasOficiais: readonly string[], dia: string) {
+  return !somenteLeitura && diaPermiteRegistro(diasOficiais, dia) && hasGrant(concessoes, "attendance:write");
+}
+
+export function podeEncerrarChamada(concessoes: readonly PermissionGrant[], somenteLeitura: boolean, diasOficiais: readonly string[], dia: string) {
+  return !somenteLeitura && diaPermiteRegistro(diasOficiais, dia) && hasGrant(concessoes, "attendance:close");
+}
+
+export function podeReabrirChamada(concessoes: readonly PermissionGrant[], somenteLeitura: boolean, diasOficiais: readonly string[], dia: string) {
+  return !somenteLeitura && diaPermiteRegistro(diasOficiais, dia) && hasGrant(concessoes, "attendance:reopen");
+}
+
+export function podeMarcarEquipe(concessoes: readonly PermissionGrant[], somenteLeitura: boolean, diasOficiais: readonly string[], dia: string) {
+  return !somenteLeitura && diaPermiteRegistro(diasOficiais, dia) && hasGrant(concessoes, "staff:write");
 }
 
 export function semTurmaVinculada(papel: string, turmaId: string | null) {
@@ -84,12 +98,30 @@ export function resumirChamadas(chamadas: ChamadaTurma[]): ResumoChamadas {
   }, { encerradas: 0, pendentes: 0, inconsistentes: 0, presentes: 0, ausentes: 0, semMarcacao: 0 });
 }
 
-export function resumirEquipe(pessoas: Array<Pick<PessoaEquipe, "status">>): ResumoEquipe {
+export function resumirEquipe(pessoas: Array<Pick<PessoaEquipe, "status" | "volunteerId">>): ResumoEquipe {
+  const porPessoa = new Map<string, Pick<PessoaEquipe, "status">>();
+  for (const pessoa of pessoas) porPessoa.set(pessoa.volunteerId, pessoa);
+  const unicas = [...porPessoa.values()];
   return {
-    presentes: pessoas.filter((pessoa) => pessoa.status === "PRESENT").length,
-    ausentes: pessoas.filter((pessoa) => pessoa.status === "ABSENT").length,
-    semMarcacao: pessoas.filter((pessoa) => !pessoa.status).length,
+    presentes: unicas.filter((pessoa) => pessoa.status === "PRESENT").length,
+    ausentes: unicas.filter((pessoa) => pessoa.status === "ABSENT").length,
+    semMarcacao: unicas.filter((pessoa) => !pessoa.status).length,
   };
+}
+
+export function chaveDestino(pessoa: Pick<PessoaEquipe, "team" | "classroom">) {
+  if (pessoa.team) return `team:${pessoa.team}`;
+  if (pessoa.classroom) return `classroom:${pessoa.classroom}`;
+  return "none";
+}
+
+export function opcoesDestinoEquipe(pessoas: PessoaEquipe[]) {
+  const mapa = new Map<string, string>();
+  for (const pessoa of pessoas) {
+    const chave = chaveDestino(pessoa);
+    if (!mapa.has(chave)) mapa.set(chave, pessoa.team ?? (pessoa.classroom ? `Turma ${pessoa.classroom}` : "Sem vínculo"));
+  }
+  return [...mapa.entries()].map(([valor, rotulo]) => ({ valor, rotulo }));
 }
 
 export function gruposEquipe(pessoas: PessoaEquipe[]) {
@@ -115,9 +147,9 @@ export function tituloEquipe(papel: string) {
   return "Sua equipe";
 }
 
-export function destaqueChamada(papel: string, resumo: ResumoChamadas | null, presentesEquipe: number | null, carregando: boolean) {
+export function destaqueChamada(papel: string, resumo: ResumoChamadas | null, presentesEquipe: number | null, carregando: boolean, veCriancas = false) {
   if (carregando) return { numero: "…", legenda: "Carregando o dia" };
-  if (!podeAcompanharCriancas(papel)) {
+  if (!veCriancas) {
     const total = presentesEquipe ?? 0;
     return { numero: String(total), legenda: total === 1 ? "Voluntário presente" : "Voluntários presentes" };
   }

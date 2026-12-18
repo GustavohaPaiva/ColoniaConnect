@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { ArrowLeft, CalendarDays, Check } from "lucide-react";
+import { ArrowLeft, CalendarDays, Check, LockKeyhole } from "lucide-react";
 import type { ViewerEdition } from "@colonia/shared";
+import { permite } from "@/lib/permissoes";
 import { AcessoNegado } from "@/components/ui/AcessoNegado";
 import { Alerta } from "@/components/ui/Alerta";
 import { Aviso } from "@/components/ui/Aviso";
@@ -20,6 +21,8 @@ import type { EdicaoResumo } from "../edicoes.types";
 import { identificadorValido } from "../edicoes.endereco";
 import { rotulosSituacaoEdicao, tonsSituacaoEdicao } from "../edicoes.rotulos";
 import { CalendarioDiasColonia } from "./CalendarioDiasColonia";
+import { ModalEncerrarEdicao } from "./ModalEncerrarEdicao";
+import { OrganizacaoEdicao } from "./OrganizacaoEdicao";
 
 function BotaoVoltar({
   aoVoltar,
@@ -85,6 +88,7 @@ function Dado({ rotulo, valor }: { rotulo: string; valor: string }) {
 
 export function DetalheEdicao({
   edicao,
+  edicoes = [],
   edicaoFichaId,
   podeUsar,
   aoVoltar,
@@ -92,8 +96,10 @@ export function DetalheEdicao({
   aoAtualizarSessao,
   aoAtualizarLista,
   aoExcluir,
+  aoAvisar,
 }: {
-  edicao: ViewerEdition;
+  edicao: ViewerEdition | null;
+  edicoes?: ViewerEdition[];
   edicaoFichaId: string;
   podeUsar: boolean;
   aoVoltar: () => void;
@@ -101,6 +107,7 @@ export function DetalheEdicao({
   aoAtualizarSessao: () => Promise<void>;
   aoAtualizarLista: () => void;
   aoExcluir: (edicao: Pick<EdicaoResumo, "id" | "name" | "year">) => void;
+  aoAvisar?: (texto: string) => void;
 }) {
   const voltar = useRef<HTMLButtonElement>(null);
   const consulta = useRecurso(() => {
@@ -114,8 +121,14 @@ export function DetalheEdicao({
   const [ativando, setAtivando] = useState(false);
   const [erroAcao, setErroAcao] = useState("");
   const [aviso, setAviso] = useState("");
-  const emUso = edicao.id === edicaoFichaId;
-  const podeGerir = edicao.role === "COORDINATION" && detalhe?.status !== "CLOSED";
+  const [aba, setAba] = useState<"dias" | "organizacao">("dias");
+  const [encerrando, setEncerrando] = useState(false);
+  const referencia = edicoes.find((item) => item.id === (detalhe?.id ?? edicaoFichaId)) ?? (edicao?.id === edicaoFichaId ? edicao : null);
+  const emUso = edicao?.id === edicaoFichaId;
+  const podeGerir = Boolean(referencia && permite(referencia, "editions:edit") && detalhe?.status !== "CLOSED");
+  const podeAdministrar = Boolean(referencia && permite(referencia, "access:manage"));
+  const podeExcluir = Boolean(referencia && permite(referencia, "editions:delete"));
+  const podeEncerrar = Boolean(referencia && permite(referencia, "edition:close") && detalhe?.status === "ACTIVE");
   const negado =
     consulta.erro.includes("Acesso indisponível") ||
     consulta.erro.includes("não tem acesso");
@@ -135,6 +148,10 @@ export function DetalheEdicao({
   useEffect(() => {
     if (detalhe) setDias(detalhe.operatingDays);
   }, [detalhe]);
+
+  useEffect(() => {
+    setAba("dias");
+  }, [edicaoFichaId]);
 
   async function salvarDias() {
     if (!detalhe || salvando) return;
@@ -254,6 +271,7 @@ export function DetalheEdicao({
                 Ativar edição
               </Button>
             ) : null}
+            {podeExcluir ? (
             <Button
               type="button"
               variant="outline"
@@ -262,6 +280,7 @@ export function DetalheEdicao({
             >
               Excluir edição
             </Button>
+            ) : null}
           </div>
         </div>
         <dl className="mt-6 grid gap-2 sm:grid-cols-3">
@@ -280,7 +299,38 @@ export function DetalheEdicao({
       {aviso ? <Aviso>{aviso}</Aviso> : null}
       {erroAcao ? <Alerta>{erroAcao}</Alerta> : null}
 
-      <Secao
+      <div role="tablist" aria-label="Seções da edição" className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          role="tab"
+          id="aba-dias"
+          aria-selected={aba === "dias"}
+          aria-controls="painel-dias"
+          className={cn(
+            "rounded-full border px-3 py-1.5 text-sm font-semibold focus-visible:shadow-[0_0_0_3px_#287bcd33] focus-visible:outline-none",
+            aba === "dias" ? "border-brand bg-[#eaf3fc] text-brand-dark" : "border-[#e2e9f1] bg-white text-[#526780]",
+          )}
+          onClick={() => setAba("dias")}
+        >
+          Dias da Colônia
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="aba-organizacao"
+          aria-selected={aba === "organizacao"}
+          aria-controls="painel-organizacao"
+          className={cn(
+            "rounded-full border px-3 py-1.5 text-sm font-semibold focus-visible:shadow-[0_0_0_3px_#287bcd33] focus-visible:outline-none",
+            aba === "organizacao" ? "border-brand bg-[#eaf3fc] text-brand-dark" : "border-[#e2e9f1] bg-white text-[#526780]",
+          )}
+          onClick={() => setAba("organizacao")}
+        >
+          Organização
+        </button>
+      </div>
+
+      {aba === "dias" ? <div role="tabpanel" id="painel-dias" aria-labelledby="aba-dias"><Secao
         icone={<CalendarDays className="size-4" aria-hidden />}
         titulo="Dias da Colônia"
         descricao={
@@ -306,7 +356,7 @@ export function DetalheEdicao({
             <Button
               type="button"
               variant="outline"
-              className="w-full"
+              className="w-full sm:w-auto"
               disabled={!alterado || salvando}
               onClick={() => setDias(detalhe.operatingDays)}
             >
@@ -314,7 +364,7 @@ export function DetalheEdicao({
             </Button>
             <Button
               type="button"
-              className="w-full"
+              className="w-full sm:w-auto"
               loading={salvando}
               disabled={!alterado}
               onClick={salvarDias}
@@ -323,7 +373,34 @@ export function DetalheEdicao({
             </Button>
           </div>
         ) : null}
-      </Secao>
+      </Secao></div> : (
+        <div role="tabpanel" id="painel-organizacao" aria-labelledby="aba-organizacao">
+          <OrganizacaoEdicao edicaoId={detalhe.id} podeGerir={Boolean(podeGerir)} podeAdministrar={podeAdministrar} podeAlterarAcesso={podeAdministrar && detalhe.status !== "CLOSED"} />
+        </div>
+      )}
+
+      {podeEncerrar && detalhe ? (
+        <Secao
+          icone={<LockKeyhole className="size-4" aria-hidden />}
+          titulo="Encerramento da edição"
+          descricao="Encerrar revoga o acesso de todas as pessoas nesta edição, inclusive o da coordenação geral, e bloqueia novas operações. Os registros permanecem. As contas e as outras edições não mudam. Esta ação não reabre a edição."
+        >
+          <Button type="button" variant="danger" className="w-full sm:w-auto" onClick={() => setEncerrando(true)}>
+            Encerrar edição
+          </Button>
+        </Secao>
+      ) : null}
+      {encerrando && detalhe ? (
+        <ModalEncerrarEdicao
+          edicaoId={detalhe.id}
+          aoFechar={() => setEncerrando(false)}
+          aoConcluir={() => {
+            setEncerrando(false);
+            aoAvisar?.("Edição encerrada. Os acessos desta edição foram revogados e os registros permanecem.");
+            void aoAtualizarSessao().then(() => aoAtualizarLista());
+          }}
+        />
+      ) : null}
     </div>
   );
 }

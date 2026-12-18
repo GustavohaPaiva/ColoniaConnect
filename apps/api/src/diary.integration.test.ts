@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createApp } from "./app.js";
+import { montarEstruturaDeTeste } from "./estrutura-teste.js";
+import { concederAcessoDePapel, gravarConcessoesDoPapel } from "./concessoes.js";
 import { connectDatabase } from "./db.js";
 import { hashPassword } from "./security.js";
 
@@ -41,8 +43,10 @@ integration("the classroom diary keeps several entries, revisions and the classr
       { editionId: edition.id, volunteerId: coordination.volunteerId, role: "COORDINATION" },
       { editionId: elsewhere.id, volunteerId: coordination.volunteerId, role: "COORDINATION" },
     ] });
-    expect((await send("POST", `editions/${edition.id}/structure`, coord, {})).statusCode).toBe(204);
-    expect((await send("POST", `editions/${elsewhere.id}/structure`, coord, {})).statusCode).toBe(204);
+    await concederAcessoDePapel(db, edition.id, coordination.volunteerId, "COORDINATION");
+    await concederAcessoDePapel(db, elsewhere.id, coordination.volunteerId, "COORDINATION");
+    await montarEstruturaDeTeste(db, edition.id);
+    await montarEstruturaDeTeste(db, elsewhere.id);
     expect((await send("PUT", `editions/${edition.id}/operating-days`, coord, { dates: ["2027-01-09", "2027-01-10"] })).statusCode).toBe(200);
     const room = (editionId: string, ageGroup: string) => db.classroom.findFirstOrThrow({ where: { editionId, ageGroup } });
     const six = await room(edition.id, "6");
@@ -54,6 +58,12 @@ integration("the classroom diary keeps several entries, revisions and the classr
       { editionId: edition.id, volunteerId: roomEight.volunteerId, role: "CLASS_COORDINATOR", classroomId: eight.id },
       { editionId: edition.id, volunteerId: kitchen.volunteerId, role: "KITCHEN", teamId: kitchenTeam.id },
     ] });
+    await concederAcessoDePapel(db, edition.id, roomSix.volunteerId, "CLASS_COORDINATOR", { classroomId: six.id });
+    await concederAcessoDePapel(db, edition.id, roomEight.volunteerId, "CLASS_COORDINATOR", { classroomId: eight.id });
+    await concederAcessoDePapel(db, edition.id, kitchen.volunteerId, "KITCHEN", { teamId: kitchenTeam.id });
+    await gravarConcessoesDoPapel(db, edition.id, roomSix.volunteerId, "CLASS_COORDINATOR");
+    await gravarConcessoesDoPapel(db, edition.id, roomEight.volunteerId, "CLASS_COORDINATOR");
+    await gravarConcessoesDoPapel(db, edition.id, kitchen.volunteerId, "KITCHEN");
     const leadSix = await login(roomSix.username);
     const leadEight = await login(roomEight.username);
     const kitchenSession = await login(kitchen.username);
@@ -130,7 +140,7 @@ integration("the classroom diary keeps several entries, revisions and the classr
     expect((await send("DELETE", `${base(edition.id, six.id)}/${proprio.json().id}`, coord)).statusCode).toBe(404);
     expect((await send("DELETE", `${base(edition.id, six.id)}/${segundo.json().id}`, coord)).statusCode).toBe(204);
     const listaSemExcluidos = await send("GET", `${base(edition.id, six.id)}?date=2027-01-09`, coord);
-    expect(listaSemExcluidos.json().entries.map((item: { title: string }) => item.title)).toEqual(["Chegada"]);
+    expect(listaSemExcluidos.json().entries.map((item: { title: string }) => item.title)).toEqual(["Chegada revista"]);
 
     expect((await send("PUT", `editions/${edition.id}/operating-days`, coord, { dates: ["2027-01-09"] })).statusCode).toBe(200);
     const historico = await send("GET", `${base(edition.id, six.id)}?date=2027-01-10`, coord);

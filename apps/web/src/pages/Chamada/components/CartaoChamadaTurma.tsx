@@ -18,9 +18,10 @@ function horario(valor: string) {
   return data.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 }
 
-export function CartaoChamadaTurma({ chamada, podeRegistrar, podeReabrir, aoMarcar, aoEncerrar, aoReabrir }: {
+export function CartaoChamadaTurma({ chamada, podeRegistrar, podeEncerrar, podeReabrir, aoMarcar, aoEncerrar, aoReabrir }: {
   chamada: ChamadaTurma;
   podeRegistrar: boolean;
+  podeEncerrar: boolean;
   podeReabrir: boolean;
   aoMarcar: (enrollmentId: string, status: Exclude<StatusPresenca, null>) => Promise<void>;
   aoEncerrar: () => Promise<void>;
@@ -106,10 +107,10 @@ export function CartaoChamadaTurma({ chamada, podeRegistrar, podeReabrir, aoMarc
           ))}
         </ul>
       ) : <div className="mt-4"><Vazio>Nenhuma criança confirmada nesta turma.</Vazio></div>}
-      {podeMarcar && chamada.children.length > 0 ? (
+      {(podeMarcar || (podeEncerrar && !chamada.closed)) && chamada.children.length > 0 ? (
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-sm text-[#5d738c]">{chamada.complete ? "Todas as crianças confirmadas estão marcadas." : "Marque presença ou ausência de cada criança para encerrar."}</p>
-          <Button type="button" disabled={!chamada.complete || ocupado} onClick={() => void executar(aoEncerrar, "Chamada encerrada.")}>Encerrar chamada</Button>
+          {podeEncerrar ? <Button type="button" disabled={!chamada.complete || ocupado} onClick={() => void executar(aoEncerrar, "Chamada encerrada.")}>Encerrar chamada</Button> : null}
         </div>
       ) : null}
       {chamada.closed && podeReabrir ? (

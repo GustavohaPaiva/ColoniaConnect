@@ -10,6 +10,7 @@ export type TurmaInscricao = {
   confirmed: number;
   reserved: number;
   waitlisted: number;
+  active: boolean;
 };
 
 export type CriancaTurma = {

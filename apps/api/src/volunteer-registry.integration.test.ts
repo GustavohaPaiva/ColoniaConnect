@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { VolunteerRegistryPage } from "@colonia/shared";
 import { createApp } from "./app.js";
+import { montarEstruturaDeTeste } from "./estrutura-teste.js";
+import { concederAcessoDePapel, gravarConcessoesDoPapel } from "./concessoes.js";
 import { connectDatabase } from "./db.js";
 import type { PrismaClient } from "./generated/client.js";
 import { hashPassword } from "./security.js";
@@ -55,11 +57,14 @@ beforeAll(async () => {
   ctx.kitchen = await login(kitchen.username);
   for (const editionId of [ctx.editionA, ctx.editionB]) {
     await ctx.db.editionAssignment.create({ data: { editionId, volunteerId: coordination.volunteerId, role: "COORDINATION" } });
-    expect((await ctx.post(`editions/${editionId}/structure`, {}, ctx.coord)).statusCode).toBe(204);
+    await concederAcessoDePapel(ctx.db, editionId, coordination.volunteerId, "COORDINATION");
+    await montarEstruturaDeTeste(ctx.db, editionId);
   }
   const kitchenTeam = await ctx.db.team.findFirstOrThrow({ where: { editionId: ctx.editionA, name: "Cozinha" } });
   ctx.kitchenA = kitchenTeam.id;
   await ctx.db.editionAssignment.create({ data: { editionId: ctx.editionA, volunteerId: kitchen.volunteerId, role: "KITCHEN", teamId: kitchenTeam.id } });
+  await concederAcessoDePapel(ctx.db, ctx.editionA, kitchen.volunteerId, "KITCHEN", { teamId: kitchenTeam.id });
+  await gravarConcessoesDoPapel(ctx.db, ctx.editionA, kitchen.volunteerId, "KITCHEN");
 }, 60_000);
 
 afterAll(async () => {
@@ -95,7 +100,10 @@ it("keeps a permanent volunteer independent from editions, accounts and duplicat
   const legacy = await ctx.post(`editions/${ctx.editionA}/volunteers`, { fullName: `Monitor Legado ${ctx.suffix}`, role: "MONITOR", teamId: ctx.kitchenA }, ctx.coord);
   expect(legacy.statusCode).toBe(201);
   const legacyId = legacy.json().volunteerId as string;
-  expect(await ctx.db.editionAssignment.count({ where: { volunteerId: legacyId, editionId: ctx.editionA, role: "MONITOR" } })).toBe(1);
+  expect(await ctx.db.editionAssignment.count({ where: { volunteerId: legacyId, editionId: ctx.editionA, role: "MONITOR" } })).toBe(0);
+  expect(await ctx.db.participation.count({ where: { volunteerId: legacyId } })).toBe(0);
+  expect(await ctx.db.user.count({ where: { volunteerId: legacyId } })).toBe(0);
+  expect(await ctx.db.editionAccess.count({ where: { volunteerId: legacyId } })).toBe(0);
 
   const listed = await ctx.get(`volunteers?editionId=${ctx.editionA}&q=${encodeURIComponent(`Helena Duarte ${ctx.suffix}`)}&status=NONE`, ctx.coord);
   expect(listed.statusCode).toBe(200);

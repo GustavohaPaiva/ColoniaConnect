@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import {
-  classroomBandForCsvTurma,
+  classroomsByLabel,
   comparePresentationAssignments,
   interpretarLinhaResponsavel,
   presentationAssignmentSchema,
@@ -69,12 +69,19 @@ test("a ordem de consulta segue data, momento e responsável", () => {
   expect(itens.slice().sort(comparePresentationAssignments).map((item) => item.id)).toEqual(["a", "c", "b"]);
 });
 
-test("a faixa do CSV usa o identificador da turma, inclusive Estágio", () => {
-  expect(classroomBandForCsvTurma("12")?.ageGroup).toBe("12");
-  expect(classroomBandForCsvTurma("6 anos")?.name).toBe("6 anos");
-  expect(classroomBandForCsvTurma("Estágio")?.ageGroup).toBe("estagio");
-  expect(classroomBandForCsvTurma("4-5")?.ageGroup).toBe("4-5");
-  expect(classroomBandForCsvTurma("13")).toBeNull();
+test("o CSV encontra a turma da edição pelo nome ou pela faixa gravada", () => {
+  const turmas = [
+    { id: "doze", name: "12 anos", ageGroup: "12" },
+    { id: "seis", name: "6 anos", ageGroup: "6" },
+    { id: "estagio", name: "Estágio", ageGroup: "estagio" },
+    { id: "cinco", name: "5 anos", ageGroup: "5" },
+  ];
+  expect(classroomsByLabel(turmas, "12").map((turma) => turma.id)).toEqual(["doze"]);
+  expect(classroomsByLabel(turmas, "6 anos").map((turma) => turma.id)).toEqual(["seis"]);
+  expect(classroomsByLabel(turmas, "Estágio").map((turma) => turma.ageGroup)).toEqual(["estagio"]);
+  expect(classroomsByLabel(turmas, "5").map((turma) => turma.name)).toEqual(["5 anos"]);
+  expect(classroomsByLabel(turmas, "4-5")).toEqual([]);
+  expect(classroomsByLabel(turmas, "13")).toEqual([]);
 });
 
 test("o CSV parcial de 2027 tem cinco atribuições válidas e nenhuma fora do arquivo", () => {

@@ -18,7 +18,7 @@ export const filtrosIniciais: FiltrosVoluntarios = {
 
 export type CartaoVoluntario = VolunteerRegistryItem;
 
-export type EquipeVoluntario = { id: string; name: string };
+export type EquipeVoluntario = { id: string; name: string; active?: boolean };
 
 export type FormularioVoluntario = {
   fullName: string;

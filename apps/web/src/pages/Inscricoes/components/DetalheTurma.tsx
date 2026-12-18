@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import type { ViewerEdition } from "@colonia/shared";
-import { roleLabels } from "@colonia/shared";
+import { participationFunctionLabels, roleLabels, type ParticipationFunction } from "@colonia/shared";
 import {
   ArrowLeft,
   School,
@@ -16,7 +16,7 @@ import { Carregando } from "@/components/ui/Carregando";
 import { Vazio } from "@/components/ui/Vazio";
 import { useRecurso } from "@/hooks/useRecurso";
 import { ErroApi } from "@/services/api";
-import { navegacaoPorPapel } from "@/lib/navegacao";
+import { permite } from "@/lib/permissoes";
 import { identificadorValido } from "@/pages/Criancas/criancas.endereco";
 import { obterTurma } from "../inscricoes.api";
 import {
@@ -25,7 +25,6 @@ import {
   rotuloFaixa,
   vagasDisponiveis,
 } from "../inscricoes.apresentacao";
-import { podeAcompanharCriancas } from "@/pages/Chamada/chamada.apresentacao";
 import { ChamadaDaTurma } from "@/pages/Chamada/components/ChamadaDaTurma";
 import { DiarioDaTurma } from "@/pages/Diario/components/DiarioDaTurma";
 import { ListaCriancasTurma } from "./ListaCriancasTurma";
@@ -60,7 +59,7 @@ function Secao({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-[22px] border border-[#e2e9f1] bg-white p-4 shadow-[0_1px_2px_#18324b08] sm:p-5">
+    <section className="min-w-0 max-w-full rounded-[22px] border border-[#e2e9f1] bg-white p-4 shadow-[0_1px_2px_#18324b08] sm:p-5">
       <div className="mb-4 flex items-center gap-2.5">
         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#eaf3fc] text-brand">
           {icone}
@@ -113,12 +112,8 @@ export function DetalheTurma({
     consulta.erro.includes("não tem acesso");
   const ausente = consulta.erro.includes("Turma não encontrada");
   const falha = Boolean(consulta.erro) && !negado && !ausente;
-  const podeAbrirFicha = (navegacaoPorPapel[edicao.role] ?? []).includes(
-    "children",
-  );
-  const podeRegistrarOcorrencia =
-    !edicao.readOnly &&
-    (edicao.role === "COORDINATION" || edicao.role === "CLASS_COORDINATOR");
+  const podeAbrirFicha = permite(edicao, "children:read");
+  const podeRegistrarOcorrencia = !edicao.readOnly && permite(edicao, "occurrences:write");
 
   useEffect(() => {
     voltar.current?.focus();
@@ -151,7 +146,7 @@ export function DetalheTurma({
       {falha ? <Alerta>{consulta.erro}</Alerta> : null}
       {turma && !consulta.erro ? (
         <>
-          <header className="relative overflow-hidden rounded-[28px] border border-[#d5e6f6] bg-[radial-gradient(ellipse_at_100%_0%,#d7ebfc_0%,transparent_42%),radial-gradient(ellipse_at_0%_120%,#e7f3fd_0%,transparent_46%),linear-gradient(135deg,#f4f9ff_0%,#ffffff_62%)] p-6 shadow-[0_10px_30px_#1c549012] sm:p-8">
+          <header className="relative min-w-0 max-w-full overflow-hidden rounded-[28px] border border-[#d5e6f6] bg-[radial-gradient(ellipse_at_100%_0%,#d7ebfc_0%,transparent_42%),radial-gradient(ellipse_at_0%_120%,#e7f3fd_0%,transparent_46%),linear-gradient(135deg,#f4f9ff_0%,#ffffff_62%)] p-6 shadow-[0_10px_30px_#1c549012] sm:p-8">
             <span
               aria-hidden
               className="pointer-events-none absolute -top-16 -right-8 size-48 rounded-full bg-[#d7ebfc]/80"
@@ -184,7 +179,13 @@ export function DetalheTurma({
                   <li className="rounded-full border border-[#d7e6f4] bg-white/80 px-3 py-1 text-xs font-semibold text-[#526780]">
                     Capacidade máxima: {turma.capacity}
                   </li>
+                  {turma.active === false ? (
+                    <li className="rounded-full border border-[#e2e6eb] bg-[#f3f5f7] px-3 py-1 text-xs font-semibold text-[#66707c]">
+                      Inativa
+                    </li>
+                  ) : null}
                 </ul>
+                {turma.active === false ? <Aviso className="mt-3">Esta turma está inativa e não recebe novas matrículas.</Aviso> : null}
               </div>
             </div>
             <dl className="relative mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -223,7 +224,7 @@ export function DetalheTurma({
               matrículas.
             </Aviso>
           ) : null}
-          {podeAcompanharCriancas(edicao.role) ? (
+          {permite(edicao, "attendance:read") ? (
             <Secao
               icone={<ClipboardCheck className="size-4" aria-hidden />}
               titulo="Chamada da turma"
@@ -277,7 +278,7 @@ export function DetalheTurma({
                         {pessoa.name}
                       </p>
                       <p className="mt-0.5 text-sm text-[#6d8298]">
-                        {roleLabels[pessoa.role] ?? pessoa.role}
+                        {roleLabels[pessoa.role] ?? participationFunctionLabels[pessoa.role as ParticipationFunction] ?? pessoa.role}
                       </p>
                     </li>
                   ))}

@@ -10,6 +10,7 @@ import { Vazio } from "@/components/ui/Vazio";
 import { useRecurso } from "@/hooks/useRecurso";
 import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
+import { permite } from "@/lib/permissoes";
 import {
   atualizarAtribuicao,
   criarAtribuicao,
@@ -37,7 +38,7 @@ export function ResponsaveisApresentacoes({ edicao, dias, dia, definirDia }: {
   dia: string;
   definirDia: (dia: string) => void;
 }) {
-  const podeGerir = edicao.role === "COORDINATION" && !edicao.readOnly;
+  const podeGerir = (permite(edicao, "presentations:create") || permite(edicao, "presentations:edit") || permite(edicao, "presentations:delete")) && !edicao.readOnly;
   const lista = useRecurso(async () => {
     const resposta = await listarAtribuicoes(edicao.id);
     return { edicaoId: edicao.id, assignments: resposta.assignments };

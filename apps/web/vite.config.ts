@@ -26,6 +26,6 @@ export default defineConfig(({ mode }) => {
     base: mode === "production" ? basePublicacao : "/",
     plugins: [react(), tailwindcss(), paginaNaoEncontrada()],
     resolve: { alias: { "@": fileURLToPath(new URL("./src/", import.meta.url)) } },
-    server: { port: 5173, strictPort: true, proxy: { "/api": `http://127.0.0.1:${PORT || 3001}` } },
+    server: { port: 5173, strictPort: true, proxy: { "/api": `http://127.0.0.1:${process.env.LOCAL_API_PORT || PORT || 3001}` } },
   };
 });

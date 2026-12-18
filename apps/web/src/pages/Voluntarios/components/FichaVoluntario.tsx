@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { ArrowLeft, CalendarDays, ClipboardList, MapPin, Phone, UserRound } from "lucide-react";
-import { roleLabels, type ViewerEdition, type VolunteerDetail } from "@colonia/shared";
+import { participationFunctionLabels, roleLabels, type ParticipationFunction, type ViewerEdition, type VolunteerDetail } from "@colonia/shared";
 import { Alerta } from "@/components/ui/Alerta";
 import { Carregando } from "@/components/ui/Carregando";
 import { formatarDataBrasileira } from "@/lib/datas";
@@ -112,7 +112,7 @@ export function FichaVoluntario({ edicao, detalhe, carregando, erro, aoVoltar }:
                         <p className="font-semibold text-[#243b56]">{item.edition.name} {item.edition.year}</p>
                         <span className={cn("inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold", tonsSituacao[chave])}>{rotulosSituacao[chave]}</span>
                       </div>
-                      <p className="mt-1 text-[#526780]">{roleLabels[item.role] ?? item.role}{[item.teamName, item.classroomName].filter(Boolean).length ? ` · ${[item.teamName, item.classroomName].filter(Boolean).join(" · ")}` : ""}</p>
+                      <p className="mt-1 text-[#526780]">{roleLabels[item.role] ?? participationFunctionLabels[item.role as ParticipationFunction] ?? item.role}{[item.teamName, item.classroomName].filter(Boolean).length ? ` · ${[item.teamName, item.classroomName].filter(Boolean).join(" · ")}` : ""}</p>
                     </li>
                   );
                 })}

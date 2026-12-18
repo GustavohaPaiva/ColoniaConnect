@@ -1,4 +1,4 @@
-import { ageOn, bandForAge, enrollmentAgeMessage, isoDate } from "@colonia/shared";
+import { ageFitsClassroom, ageOn, classroomPlacementMessage, isoDate, matchClassroomForAge } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import { HttpError } from "./http.js";
 
@@ -6,8 +6,8 @@ type Database = PrismaClient;
 type Tx = Parameters<Parameters<Database["$transaction"]>[0]>[0];
 
 async function lockClassroom(tx: Tx, editionId: string, classroomId: string) {
-  const rows = await tx.$queryRaw<Array<{ id: string; capacity: number; min_age: number | null; max_age: number | null }>>`
-    SELECT id, capacity, min_age, max_age
+  const rows = await tx.$queryRaw<Array<{ id: string; capacity: number; min_age: number | null; max_age: number | null; active: boolean }>>`
+    SELECT id, capacity, min_age, max_age, active
     FROM colonia.classrooms
     WHERE id = ${classroomId}::uuid AND edition_id = ${editionId}::uuid
     FOR UPDATE
@@ -19,8 +19,18 @@ function fitsAge(birthDate: Date, referenceDate: Date, minAge: number | null, ma
   if (minAge == null || maxAge == null) return true;
   const age = ageOn(isoDate(birthDate), isoDate(referenceDate));
   if (age < minAge || age > maxAge) {
-    throw new HttpError(409, enrollmentAgeMessage(age) ?? "A idade na data da edição não corresponde a esta turma.");
+    throw new HttpError(409, "A idade na data da edição não corresponde a esta turma.");
   }
+}
+
+const classroomAgeSelect = { id: true, name: true, minAge: true, maxAge: true } as const;
+
+export async function editionClassrooms(db: Database, editionId: string) {
+  return db.classroom.findMany({
+    where: { editionId, active: true },
+    select: classroomAgeSelect,
+    orderBy: [{ minAge: "asc" }, { name: "asc" }],
+  });
 }
 
 async function queueHead(tx: Tx, editionId: string, classroomId: string, referenceDate: Date, room: { min_age: number | null; max_age: number | null }) {
@@ -59,6 +69,7 @@ export async function resolveEnrollment(db: Database, input: {
     }
     const room = await lockClassroom(tx, input.editionId, classroomId);
     if (!room) throw new HttpError(404, "Turma não encontrada.");
+    if (room.active === false) throw new HttpError(409, "Esta turma está inativa e não recebe novas matrículas.");
     const current = await tx.enrollment.findFirst({ where: { id: enrollment.id }, select: { status: true, classroomId: true } });
     if (!current) throw new HttpError(404, "Inscrição não encontrada.");
     enrollment.status = current.status;
@@ -122,7 +133,6 @@ export async function confirmChildEnrollment(db: Database, input: {
     include: {
       child: { select: { birthDate: true } },
       edition: { select: { status: true, ageReferenceDate: true } },
-      classroom: { select: { id: true, ageGroup: true } },
     },
   });
   if (!enrollment) throw new HttpError(404, "Esta criança não está matriculada nesta edição.");
@@ -131,19 +141,28 @@ export async function confirmChildEnrollment(db: Database, input: {
   if (enrollment.status !== "WAITLISTED") throw new HttpError(409, "Esta inscrição não pode ser confirmada.");
 
   const age = ageOn(isoDate(enrollment.child.birthDate), isoDate(enrollment.edition.ageReferenceDate));
-  const blocked = enrollmentAgeMessage(age);
-  if (blocked) throw new HttpError(409, blocked);
-  const band = bandForAge(age);
-  if (!band) throw new HttpError(409, "Não há turma para esta idade na data da edição.");
-  const room = await db.classroom.findFirst({
-    where: { editionId: input.editionId, ageGroup: band.ageGroup },
-    select: { id: true },
-  });
-  if (!room) {
-    throw new HttpError(409, "Não há turma correspondente a esta idade nesta edição. Configure a turma antes de confirmar a matrícula.");
+  const classrooms = await editionClassrooms(db, input.editionId);
+  const vinculada = enrollment.classroomId
+    ? classrooms.find((classroom) => classroom.id === enrollment.classroomId)
+    : undefined;
+  if (enrollment.classroomId && !vinculada) {
+    throw new HttpError(409, "Esta turma está inativa e não recebe novas matrículas.");
   }
-  if (enrollment.classroomId && enrollment.classroomId !== room.id) {
-    throw new HttpError(409, "A turma vinculada não corresponde à idade na data da edição. A matrícula continua aguardando confirmação.");
+  if (enrollment.classroomId && vinculada) {
+    const foraDaFaixa = vinculada != null && vinculada.minAge != null && vinculada.maxAge != null && !ageFitsClassroom(age, vinculada);
+    if (!vinculada || foraDaFaixa) {
+      throw new HttpError(409, "A turma vinculada não corresponde à idade na data da edição. A matrícula continua aguardando confirmação.");
+    }
+  }
+  let destino = vinculada?.id;
+  if (!destino) {
+    const matched = matchClassroomForAge(classrooms, age);
+    if (!matched.ok) {
+      throw new HttpError(409, matched.reason === "none"
+        ? "Não há turma correspondente a esta idade nesta edição. Configure a turma antes de confirmar a matrícula."
+        : classroomPlacementMessage(age, matched));
+    }
+    destino = matched.classroom.id;
   }
 
   await resolveEnrollment(db, {
@@ -151,7 +170,7 @@ export async function confirmChildEnrollment(db: Database, input: {
     editionId: input.editionId,
     enrollmentId: enrollment.id,
     actorId: input.actorId,
-    classroomId: enrollment.classroomId ?? room.id,
+    classroomId: destino,
   });
 }
 

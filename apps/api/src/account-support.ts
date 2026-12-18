@@ -2,7 +2,7 @@ import type { PrismaClient } from "./generated/client.js";
 
 const operatorCodes = new Set([
   "ACCOUNT_EXISTS", "VOLUNTEER_NOT_FOUND", "ACCOUNT_NOT_FOUND", "VOLUNTEER_ALREADY_LINKED",
-  "ACCOUNT_LINK_MISMATCH", "ACCOUNT_INACTIVE", "ASSIGNMENT_NOT_FOUND",
+  "ACCOUNT_LINK_MISMATCH", "ACCOUNT_INACTIVE", "ACCESS_NOT_FOUND", "ASSIGNMENT_NOT_FOUND",
   "TARGET_REJECTED", "LOGIN_FAILED", "PROFILE_FAILED", "LOGOUT_FAILED", "PASSWORD_GATE_FAILED", "INVALID_PASSWORD",
 ]);
 
@@ -30,10 +30,10 @@ export async function preflightAccount(db: PrismaClient, operation: string, user
     if (operation === "create" && await db.user.findUnique({ where: { volunteerId }, select: { id: true } })) {
       throw new Error("VOLUNTEER_ALREADY_LINKED");
     }
-    const assignment = await db.editionAssignment.findFirst({
+    const acesso = await db.editionAccess.findFirst({
       where: { volunteerId, active: true, edition: { status: "ACTIVE" } }, select: { editionId: true },
     });
-    if (!assignment) throw new Error("ASSIGNMENT_NOT_FOUND");
+    if (!acesso) throw new Error("ACCESS_NOT_FOUND");
   }
   if (account && !account.active) throw new Error("ACCOUNT_INACTIVE");
 }

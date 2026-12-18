@@ -17,7 +17,7 @@ export function listarCadastro(consulta: { editionId: string; q?: string; cursor
 }
 
 export function listarEquipes(edicaoId: string) {
-  return requisitar<EquipeVoluntario[]>(`/editions/${edicaoId}/teams`);
+  return requisitar<EquipeVoluntario[]>(`/editions/${edicaoId}/teams?status=all`);
 }
 
 export function conferirDuplicidade(corpo: { fullName: string; phone?: string | null }) {

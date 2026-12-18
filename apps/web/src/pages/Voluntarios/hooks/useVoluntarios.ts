@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ViewerEdition } from "@colonia/shared";
+import { permite } from "@/lib/permissoes";
 import { useRecurso } from "@/hooks/useRecurso";
 import { caminhoPublicado } from "@/lib/caminho";
 import { ErroApi } from "@/services/api";
@@ -18,7 +19,7 @@ function useDebounce(valor: string, atraso: number) {
 }
 
 export function useVoluntarios(edicao: ViewerEdition) {
-  const coordenacao = edicao.role === "COORDINATION";
+  const coordenacao = permite(edicao, "volunteers:read");
   const [busca, setBusca] = useState("");
   const buscaEstavel = useDebounce(busca, 300);
   const [filtros, setFiltros] = useState<FiltrosVoluntarios>(filtrosIniciais);

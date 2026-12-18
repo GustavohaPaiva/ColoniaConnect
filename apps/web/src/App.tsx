@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { changePasswordSchema, defaultOperationalDay, loginSchema, selectOperationalDay, type Viewer, type ViewerEdition } from "@colonia/shared";
 import { LayoutPrincipal } from "@/components/layout/LayoutPrincipal";
+import { Aviso } from "@/components/ui/Aviso";
 import { caminhoInterno, caminhoPublicado } from "@/lib/caminho";
 import { mensagemDeErro } from "@/lib/erros";
-import { navegacaoPorPapel } from "@/lib/navegacao";
+import { modulosDaEdicao } from "@/lib/permissoes";
 import { lerEnderecoFicha } from "@/pages/Criancas/criancas.endereco";
 import { lerEnderecoEdicao } from "@/pages/Edicoes/edicoes.endereco";
 import { lerEnderecoTurma } from "@/pages/Inscricoes/inscricoes.endereco";
@@ -13,6 +14,7 @@ import { Cozinha } from "@/pages/Cozinha/Cozinha";
 import { Criancas } from "@/pages/Criancas/Criancas";
 import { Cronograma } from "@/pages/Cronograma/Cronograma";
 import { Edicoes } from "@/pages/Edicoes/Edicoes";
+import { SemEdicoes } from "@/pages/Edicoes/components/SemEdicoes";
 import { Voluntarios } from "@/pages/Voluntarios/Voluntarios";
 import { Financeiro } from "@/pages/Financeiro/Financeiro";
 import { Inscricoes } from "@/pages/Inscricoes/Inscricoes";
@@ -47,7 +49,7 @@ function contextoDoEndereco(caminho: string, consulta: string): ContextoEndereco
 
 function edicaoParaAbrir(edicoes: ViewerEdition[], contexto: ContextoEndereco) {
   if (!contexto.profundo) return edicoes.find((item) => item.id === contexto.edicaoId) ?? edicoes[0];
-  const podeVer = (item: ViewerEdition) => (navegacaoPorPapel[item.role] ?? []).includes(contexto.modulo);
+  const podeVer = (item: ViewerEdition) => modulosDaEdicao(item).includes(contexto.modulo);
   return edicoes.find((item) => item.id === contexto.edicaoId && podeVer(item)) ?? edicoes.find(podeVer) ?? edicoes[0];
 }
 
@@ -105,7 +107,7 @@ export function App() {
       const contexto = contextoDoEndereco(window.location.pathname, window.location.search);
       if (!contexto.profundo) return;
       const destino = edicaoParaAbrir(usuario.editions, contexto);
-      if (!destino || !(navegacaoPorPapel[destino.role] ?? []).includes(contexto.modulo)) {
+      if (!destino || !modulosDaEdicao(destino).includes(contexto.modulo)) {
         setErro(mensagemSemAcesso(contexto.modulo));
         window.history.replaceState({ modulo: "home" }, "", caminhoPublicado("/"));
         setModulo("home");
@@ -123,7 +125,7 @@ export function App() {
     if (!edicaoEscolhida) return;
     setEdicaoId(edicaoEscolhida.id);
     setDia(diaOperacional(edicaoEscolhida));
-    const permitidos = navegacaoPorPapel[edicaoEscolhida.role] ?? ["home"];
+    const permitidos = modulosDaEdicao(edicaoEscolhida);
     const contexto = contextoDoEndereco(window.location.pathname, window.location.search);
     if (contexto.profundo && !permitidos.includes(contexto.modulo)) {
       setErro(mensagemSemAcesso(contexto.modulo));
@@ -147,10 +149,22 @@ export function App() {
     }
   }
 
-  async function atualizarUsuario() {
-    const valor = await obterSessao();
+  function aplicarSessao(valor: Viewer | null) {
     setUsuarioAtual(valor);
+    if (!valor || valor.mustChangePassword) return valor;
+    const tinha = edicaoIdRef.current;
+    if (!tinha || valor.editions.some((item) => item.id === tinha)) return valor;
+    if (valor.editions[0]) escolherEdicao(valor.editions[0].id, valor, "home");
+    else {
+      setEdicaoId("");
+      setModulo("home");
+      window.history.replaceState({ modulo: "home" }, "", caminhoPublicado("/"));
+    }
     return valor;
+  }
+
+  async function atualizarUsuario() {
+    return aplicarSessao(await obterSessao());
   }
 
   async function entrar(evento: FormEvent) {
@@ -196,7 +210,40 @@ export function App() {
   }
 
   const edicao = usuarioAtual?.editions.find((item) => item.id === edicaoId) ?? usuarioAtual?.editions[0];
-  const modulos = edicao ? navegacaoPorPapel[edicao.role] ?? ["home"] : [];
+  const modulos = edicao ? modulosDaEdicao(edicao) : usuarioAtual?.generalCoordination ? ["editControl" as IdModulo] : [];
+  const moduloRef = useRef(modulo);
+  const edicaoIdRef = useRef(edicaoId);
+  moduloRef.current = modulo;
+  edicaoIdRef.current = edicaoId;
+
+  useEffect(() => {
+    const atualizar = () => {
+      if (document.visibilityState !== "visible" || !usuarioRef.current || usuarioRef.current.mustChangePassword) return;
+      obterSessao().then((valor) => {
+        if (!valor) return;
+        const tinha = edicaoIdRef.current;
+        const ainda = Boolean(tinha) && valor.editions.some((item) => item.id === tinha);
+        setUsuarioAtual(valor);
+        if (tinha && !ainda) {
+          if (valor.editions[0]) escolherEdicao(valor.editions[0].id, valor, "home");
+          else {
+            setEdicaoId("");
+            setModulo("home");
+            window.history.replaceState({ modulo: "home" }, "", caminhoPublicado("/"));
+          }
+          return;
+        }
+        const atual = valor.editions.find((item) => item.id === tinha) ?? valor.editions[0];
+        if (!atual || moduloRef.current === "password") return;
+        if (!modulosDaEdicao(atual).includes(moduloRef.current)) {
+          window.history.replaceState({ modulo: "home" }, "", caminhoPublicado("/"));
+          setModulo("home");
+        }
+      }).catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", atualizar);
+    return () => document.removeEventListener("visibilitychange", atualizar);
+  }, []);
 
   useEffect(() => {
     if (!usuarioAtual || usuarioAtual.mustChangePassword) return;
@@ -251,6 +298,11 @@ export function App() {
     aoMarcarNota={(id) => { requisitar(`/notifications/${id}/read`, { method: "POST", body: {} }).then(() => setNotas(notas.map((item) => item.id === id ? { ...item, readAt: new Date().toISOString() } : item))); }}
     aoEscolherEdicao={escolherEdicao}
   >
-    {edicao ? <Pagina edicao={edicao} dia={dia} definirDia={setDia} edicoes={usuarioAtual.editions} aoEscolherEdicao={escolherEdicao} aoAtualizarSessao={atualizarUsuario} /> : <p className="text-muted-foreground">Sua conta ainda não está vinculada a uma edição.</p>}
+    {aviso ? <Aviso>{aviso}</Aviso> : null}
+    {edicao ? <Pagina edicao={edicao} dia={dia} definirDia={setDia} edicoes={usuarioAtual.editions} aoEscolherEdicao={escolherEdicao} aoAtualizarSessao={atualizarUsuario} aoAvisar={setAviso} /> : modulo === "editControl" && usuarioAtual.generalCoordination ? (
+      <Edicoes edicao={null} edicoes={usuarioAtual.editions} coordenacaoGeral dia={dia} definirDia={setDia} aoEscolherEdicao={escolherEdicao} aoAtualizarSessao={atualizarUsuario} aoAvisar={setAviso} />
+    ) : (
+      <SemEdicoes coordenacao={usuarioAtual.generalCoordination} aoAdministrar={() => escolherModulo("editControl")} />
+    )}
   </LayoutPrincipal>;
 }

@@ -2,7 +2,7 @@ import { activityUpdateSchema } from "@colonia/shared";
 import { expect, test } from "vitest";
 import type { PrismaClient } from "./generated/client.js";
 import { createApp } from "./app.js";
-import { acceptsMutationFormat, HttpError, readInput } from "./http.js";
+import { acceptsMutationFormat, databaseConstraintMessage, HttpError, readInput } from "./http.js";
 
 const origin = "http://localhost:5173";
 const activityUrl = "/api/v1/editions/11111111-1111-4111-8111-111111111111/activities/22222222-2222-4222-8222-222222222222";
@@ -29,6 +29,14 @@ test("a atividade sem término ou com término anterior ao início é recusada",
   expect(() => readInput(activityUpdateSchema, { ...corpo, endTime: null })).toThrow(HttpError);
   expect(() => readInput(activityUpdateSchema, { ...corpo, endTime: "08:00" })).toThrow(/depois do inicial/);
   expect(readInput(activityUpdateSchema, { ...corpo, endTime: "09:30", notes: "  " })).toMatchObject({ endTime: "09:30", notes: "" });
+});
+
+test("as restrições de participação viram mensagem da interface", () => {
+  expect(databaseConstraintMessage({ message: "participations_one_active_team_coordinator" })).toMatch(/coordenador ativo/);
+  expect(databaseConstraintMessage({ message: "participations_volunteer_classroom_key" })).toMatch(/já tem participação/);
+  expect(databaseConstraintMessage({ message: "participations_one_destination_check" })).toMatch(/turma ou de uma equipe/);
+  expect(databaseConstraintMessage({ message: "financeiro_nao_e_equipe" })).toMatch(/Financeiro/);
+  expect(databaseConstraintMessage({ message: "outro" })).toBeNull();
 });
 
 test("activity deletion without a body reaches authorization", async () => {

@@ -9,4 +9,5 @@ export type PropriedadesPagina = {
   edicoes?: ViewerEdition[];
   aoEscolherEdicao?: (id: string) => void;
   aoAtualizarSessao?: () => Promise<unknown>;
+  aoAvisar?: (texto: string) => void;
 };

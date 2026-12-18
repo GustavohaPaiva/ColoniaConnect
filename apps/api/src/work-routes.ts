@@ -1,14 +1,15 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import {
-  activitySchema, activityUpdateSchema, audiencesOverlap, canCancelTask, executesTask, fromCents, isoDate, isoDateSchema, ledgerBalance,
+  activitySchema, activityUpdateSchema, audiencesOverlap, fromCents, isoDate, isoDateSchema, isFinanceTeamName, ledgerBalance,
   ageOn, ledgerSchema, occurrenceSchema, purchaseSchema, scheduleDecision, sponsorSchema, taskSchema, taskStartsPending,
   todayInSaoPaulo, toCents, type ActivityView,
 } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import type { createAccess, Scope } from "./access.js";
-import { permits } from "./permissions.js";
-import { notifyUsers, usersBy } from "./notify.js";
+import { allows, allowsClassroom, allowsTeam, classroomClause, classroomsOf, schedules, seesActivity, targets, taskListWhere } from "./alcance.js";
+import { pessoaNoDestino, rosterDaEdicao, voluntariosDistintos } from "./atuacao.js";
+import { notifyUsers, usersBy, usersWithGrant } from "./notify.js";
 import { simplePdf, spreadsheet } from "./pdf.js";
 import { decodeFile, HttpError, readInput } from "./http.js";
 
@@ -17,8 +18,8 @@ const editionParams = z.object({ editionId: z.uuid() });
 const levelLabel = { GREEN: "verde", YELLOW: "amarelo", ORANGE: "laranja", RED: "vermelho" };
 const typeLabel = { BEHAVIOR: "Comportamento", HEALTH: "Saúde", ACCIDENT: "Acidente", CONFLICT: "Conflito", LOST_ITEM: "Objeto perdido", OTHER: "Outros" };
 
-function assertOccurred(date: string) {
-  if (date > todayInSaoPaulo()) throw new HttpError(400, "Informe uma data já ocorrida. Esta versão não lança previsões.");
+function assertOccurred(date: string, agora: Date) {
+  if (date > todayInSaoPaulo(agora)) throw new HttpError(400, "Informe uma data já ocorrida. Esta versão não lança previsões.");
 }
 
 type ActivityRecord = {
@@ -46,8 +47,8 @@ async function assertEditionDate(db: PrismaClient, editionId: string, date: stri
   if (date < isoDate(edition.startDate) || date > isoDate(edition.endDate)) throw new HttpError(400, "A data precisa estar dentro do período da edição.");
 }
 
-function assertScheduleWriter(scope: Scope) {
-  if (scope.role !== "COORDINATION") throw new HttpError(403, "Acesso indisponível.");
+function assertProgramacao(scope: Scope, permission: "schedule:create" | "schedule:edit" | "schedule:delete", activity: { wholeEdition: boolean; classroomIds: readonly string[]; teamId: string | null }) {
+  if (!schedules(scope, permission, activity)) throw new HttpError(403, "Acesso indisponível.");
 }
 
 async function activityRecords(db: PrismaClient, editionId: string, date: string): Promise<ActivityRecord[]> {
@@ -82,7 +83,7 @@ function publicarAtividade(record: ActivityRecord) {
 }
 
 function podeVerAtividade(scope: Scope, item: ActivityView) {
-  return scope.role === "COORDINATION" || item.wholeEdition || Boolean(scope.classroomId && item.classroomIds.includes(scope.classroomId)) || Boolean(scope.teamId && item.teamId === scope.teamId) || item.origin === "GENERAL";
+  return seesActivity(scope, item);
 }
 
 async function notifySchedule(db: PrismaClient, editionId: string, activity: { title: string; startTime: string; endTime: string | null }, decision: ReturnType<typeof scheduleDecision>, actorId: string) {
@@ -98,7 +99,7 @@ async function notifySchedule(db: PrismaClient, editionId: string, activity: { t
   }
 }
 
-export function registerWork(app: FastifyInstance, db: PrismaClient, access: Access) {
+export function registerWork(app: FastifyInstance, db: PrismaClient, access: Access, agora: () => Date = () => new Date()) {
   app.get("/api/v1/notifications", async (request, reply) => {
     const current = await access.actor(request);
     if (!current) return reply.code(401).send({ message: "Entre novamente." });
@@ -123,7 +124,7 @@ export function registerWork(app: FastifyInstance, db: PrismaClient, access: Acc
     const scope = await access.requireEdition(request, reply, editionId, "occurrences:read", false);
     if (!scope) return;
     const rows = await db.occurrence.findMany({
-      where: { enrollment: { editionId, ...(scope.role === "CLASS_COORDINATOR" ? { classroomId: scope.classroomId } : {}) } },
+      where: { enrollment: { editionId, ...classroomClause(scope, "occurrences:read", "classroomId") } },
       orderBy: { createdAt: "desc" }, take: 200,
       include: { enrollment: { select: { child: { select: { fullName: true } }, classroom: { select: { name: true } } } }, author: { select: { volunteer: { select: { fullName: true } } } }, revisions: { orderBy: { createdAt: "asc" }, include: { actor: { select: { volunteer: { select: { fullName: true } } } } } } },
     });
@@ -139,7 +140,7 @@ export function registerWork(app: FastifyInstance, db: PrismaClient, access: Acc
     const scope = await access.requireEdition(request, reply, editionId, "occurrences:write", true);
     if (!scope) return;
     const input = readInput(occurrenceSchema, request.body);
-    const enrollment = await db.enrollment.findFirst({ where: { id: input.enrollmentId, editionId, status: "CONFIRMED", ...(scope.role === "CLASS_COORDINATOR" ? { classroomId: scope.classroomId } : {}) }, include: { classroom: { select: { name: true } } } });
+    const enrollment = await db.enrollment.findFirst({ where: { id: input.enrollmentId, editionId, status: "CONFIRMED", ...classroomClause(scope, "occurrences:write", "classroomId") }, include: { classroom: { select: { name: true } } } });
     if (!enrollment) return reply.code(404).send({ message: "A criança confirmada não foi encontrada na sua turma." });
     const occurrence = await db.$transaction(async (tx) => {
       const created = await tx.occurrence.create({ data: { enrollmentId: enrollment.id, createdBy: scope.actor.userId, description: input.description, type: input.type, level: input.level, alertCoordination: input.alertCoordination, severity: "LOW" } });
@@ -157,10 +158,10 @@ export function registerWork(app: FastifyInstance, db: PrismaClient, access: Acc
 
   app.patch("/api/v1/editions/:editionId/occurrences/:occurrenceId", async (request, reply) => {
     const params = readInput(z.object({ editionId: z.uuid(), occurrenceId: z.uuid() }), request.params);
-    const scope = await access.requireEdition(request, reply, params.editionId, "occurrences:write", true);
+    const scope = await access.requireEdition(request, reply, params.editionId, "occurrences:edit", true);
     if (!scope) return;
     const input = readInput(occurrenceSchema.omit({ enrollmentId: true }).extend({ status: z.enum(["OPEN", "CLOSED"]).optional() }), request.body);
-    const current = await db.occurrence.findFirst({ where: { id: params.occurrenceId, enrollment: { editionId: params.editionId, ...(scope.role === "CLASS_COORDINATOR" ? { classroomId: scope.classroomId } : {}) } } });
+    const current = await db.occurrence.findFirst({ where: { id: params.occurrenceId, enrollment: { editionId: params.editionId, ...classroomClause(scope, "occurrences:edit", "classroomId") } } });
     if (!current) return reply.code(404).send({ message: "Ocorrência não encontrada." });
     await db.$transaction(async (tx) => {
       await tx.occurrence.update({ where: { id: current.id }, data: { description: input.description, type: input.type, level: input.level, alertCoordination: input.alertCoordination, status: input.status ?? current.status, closedAt: input.status === "CLOSED" ? new Date() : input.status === "OPEN" ? null : current.closedAt, closedById: input.status === "CLOSED" ? scope.actor.userId : input.status === "OPEN" ? null : current.closedById } });
@@ -178,21 +179,25 @@ export function registerWork(app: FastifyInstance, db: PrismaClient, access: Acc
     if (!scope) return;
     const date = readInput(z.object({ date: isoDateSchema }).strict(), request.query).date;
     const visible = ordenarProgramacao((await activityRecords(db, editionId, date)).filter((item) => podeVerAtividade(scope, item.view)));
-    const conflicts = await db.scheduleConflict.findMany({ where: { editionId, localActivity: { createdById: scope.role === "COORDINATION" ? undefined : scope.actor.userId } }, include: { generalActivity: true, localActivity: true } });
+    const conflicts = await db.scheduleConflict.findMany({ where: { editionId, localActivity: { createdById: classroomsOf(scope, "schedule:read") === "all" ? undefined : scope.actor.userId } }, include: { generalActivity: true, localActivity: true } });
     return { activities: visible.map(publicarAtividade), conflicts: conflicts.map((conflict) => ({ general: { title: conflict.generalActivity.title, startTime: conflict.generalActivity.startTime, endTime: conflict.generalActivity.endTime }, local: { title: conflict.localActivity.title, startTime: conflict.localActivity.startTime, endTime: conflict.localActivity.endTime } })) };
   });
 
   app.post("/api/v1/editions/:editionId/activities", async (request, reply) => {
     const { editionId } = readInput(editionParams, request.params);
-    const scope = await access.requireEdition(request, reply, editionId, "schedule:write", true);
+    const scope = await access.requireEdition(request, reply, editionId, "schedule:create", true);
     if (!scope) return;
-    assertScheduleWriter(scope);
     const input = readInput(activitySchema, request.body);
     await assertEditionDate(db, editionId, input.date, scope.edition);
     const classroomIds = input.classroomIds ?? [];
     const wholeEdition = Boolean(input.wholeEdition);
+    assertProgramacao(scope, "schedule:create", { wholeEdition, classroomIds, teamId: null });
     if (!wholeEdition && !classroomIds.length) throw new HttpError(400, "Escolha uma ou mais turmas, ou toda a colônia.");
-    if (classroomIds.length && await db.classroom.count({ where: { editionId, id: { in: classroomIds } } }) !== classroomIds.length) throw new HttpError(400, "Há uma turma fora desta edição.");
+    if (classroomIds.length) {
+      const salas = await db.classroom.findMany({ where: { editionId, id: { in: classroomIds } }, select: { id: true, active: true } });
+      if (salas.length !== classroomIds.length) throw new HttpError(400, "Há uma turma fora desta edição.");
+      if (salas.some((sala) => !sala.active)) throw new HttpError(409, "Há uma turma inativa nesta programação. Escolha somente turmas ativas.");
+    }
     const endTime = storedEnd(input.endTime);
     const notes = storedNotes(input.notes);
     const incoming: ActivityView = { id: "new", origin: "GENERAL", date: input.date, startTime: input.startTime, endTime: endTime ?? input.startTime, wholeEdition, teamId: null, classroomIds, title: input.title, createdById: scope.actor.userId };
@@ -214,13 +219,13 @@ export function registerWork(app: FastifyInstance, db: PrismaClient, access: Acc
 
   app.patch("/api/v1/editions/:editionId/activities/:activityId", async (request, reply) => {
     const params = readInput(z.object({ editionId: z.uuid(), activityId: z.uuid() }), request.params);
-    const scope = await access.requireEdition(request, reply, params.editionId, "schedule:write", true);
+    const scope = await access.requireEdition(request, reply, params.editionId, "schedule:edit", true);
     if (!scope) return;
-    assertScheduleWriter(scope);
     const input = readInput(activityUpdateSchema, request.body);
     await assertEditionDate(db, params.editionId, input.date, scope.edition);
     const current = await db.activity.findFirst({ where: { id: params.activityId, editionId: params.editionId }, include: { classrooms: { select: { classroomId: true } } } });
     if (!current) return reply.code(404).send({ message: "Atividade não encontrada." });
+    assertProgramacao(scope, "schedule:edit", { wholeEdition: current.wholeEdition, classroomIds: current.classrooms.map((item) => item.classroomId), teamId: current.teamId });
     const endTime = storedEnd(input.endTime);
     const notes = storedNotes(input.notes);
     const incoming: ActivityView = {
@@ -248,11 +253,11 @@ export function registerWork(app: FastifyInstance, db: PrismaClient, access: Acc
 
   app.delete("/api/v1/editions/:editionId/activities/:activityId", async (request, reply) => {
     const params = readInput(z.object({ editionId: z.uuid(), activityId: z.uuid() }), request.params);
-    const scope = await access.requireEdition(request, reply, params.editionId, "schedule:write", true);
+    const scope = await access.requireEdition(request, reply, params.editionId, "schedule:delete", true);
     if (!scope) return;
-    assertScheduleWriter(scope);
-    const current = await db.activity.findFirst({ where: { id: params.activityId, editionId: params.editionId }, select: { id: true } });
+    const current = await db.activity.findFirst({ where: { id: params.activityId, editionId: params.editionId }, include: { classrooms: { select: { classroomId: true } } } });
     if (!current) return reply.code(404).send({ message: "Atividade não encontrada." });
+    assertProgramacao(scope, "schedule:delete", { wholeEdition: current.wholeEdition, classroomIds: current.classrooms.map((item) => item.classroomId), teamId: current.teamId });
     await db.$transaction(async (tx) => {
       await tx.scheduleConflict.deleteMany({ where: { editionId: params.editionId, OR: [{ generalActivityId: current.id }, { localActivityId: current.id }] } });
       await tx.activity.delete({ where: { id: current.id } });
@@ -260,12 +265,36 @@ export function registerWork(app: FastifyInstance, db: PrismaClient, access: Acc
     return reply.code(204).send();
   });
 
+  app.get("/api/v1/editions/:editionId/task-destinations", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEdition(request, reply, editionId, "tasks:read", false);
+    if (!scope) return;
+    const [classrooms, teams, roster] = await Promise.all([
+      db.classroom.findMany({ where: { editionId, active: true }, select: { id: true, name: true }, orderBy: { minAge: "asc" } }),
+      db.team.findMany({ where: { editionId, active: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+      rosterDaEdicao(db, editionId),
+    ]);
+    const people = new Map<string, { volunteerId: string; name: string; classroomIds: string[]; teamIds: string[] }>();
+    for (const destino of roster) {
+      if (!destino.classroomId && !destino.teamId) continue;
+      const atual = people.get(destino.volunteerId) ?? { volunteerId: destino.volunteerId, name: destino.name, classroomIds: [], teamIds: [] };
+      if (destino.classroomId && !atual.classroomIds.includes(destino.classroomId)) atual.classroomIds.push(destino.classroomId);
+      if (destino.teamId && !atual.teamIds.includes(destino.teamId)) atual.teamIds.push(destino.teamId);
+      people.set(destino.volunteerId, atual);
+    }
+    return {
+      classrooms,
+      teams: teams.filter((team) => !isFinanceTeamName(team.name)),
+      people: [...people.values()],
+    };
+  });
+
   app.get("/api/v1/editions/:editionId/tasks", async (request, reply) => {
     const { editionId } = readInput(editionParams, request.params);
     const scope = await access.requireEdition(request, reply, editionId, "tasks:read", false);
     if (!scope) return;
     const rows = await db.task.findMany({
-      where: scope.role === "COORDINATION" ? { editionId } : { editionId, OR: [{ createdById: scope.actor.userId }, { targetClassroomId: scope.classroomId }, { targetTeamId: scope.teamId }] },
+      where: { editionId, ...taskListWhere(scope) },
       orderBy: { createdAt: "desc" }, include: { events: { orderBy: { createdAt: "asc" }, include: { actor: { select: { volunteer: { select: { fullName: true } } } } } }, assignee: { select: { fullName: true } }, targetTeam: { select: { name: true } }, targetClassroom: { select: { name: true } } },
     });
     return rows.map((task) => ({ ...task, assigneeName: task.assignee?.fullName ?? null, events: task.events.map((event) => ({ action: event.action, note: event.note, at: event.createdAt, actor: event.actor.volunteer.fullName })) }));
@@ -276,56 +305,83 @@ export function registerWork(app: FastifyInstance, db: PrismaClient, access: Acc
     const scope = await access.requireEdition(request, reply, editionId, "tasks:write", true);
     if (!scope) return;
     const input = readInput(taskSchema, request.body);
-    if (scope.role === "CLASS_COORDINATOR" && input.targetClassroomId && input.targetClassroomId !== scope.classroomId) throw new HttpError(403, "A tarefa da turma precisa ser da sua sala.");
-    if (input.targetTeamId && !await db.team.findFirst({ where: { id: input.targetTeamId, editionId }, select: { id: true } })) throw new HttpError(400, "A equipe não pertence a esta edição.");
-    if (input.targetClassroomId && !await db.classroom.findFirst({ where: { id: input.targetClassroomId, editionId }, select: { id: true } })) throw new HttpError(400, "A turma não pertence a esta edição.");
-    const pending = taskStartsPending({ creatorRole: scope.role, creatorTeamId: scope.teamId, creatorClassroomId: scope.classroomId, targetTeamId: input.targetTeamId ?? null, targetClassroomId: input.targetClassroomId ?? null });
+    const pedidoEntreSetores = taskStartsPending({
+      creatorRole: scope.role,
+      creatorTeamId: scope.teamId,
+      creatorClassroomId: scope.classroomId,
+      creatorTeamIds: scope.teamIds,
+      creatorClassroomIds: scope.classroomIds,
+      targetTeamId: input.targetTeamId ?? null,
+      targetClassroomId: input.targetClassroomId ?? null,
+    });
+    if (input.targetClassroomId && !pedidoEntreSetores && !allowsClassroom(scope, "tasks:write", input.targetClassroomId)) throw new HttpError(403, "A tarefa da turma precisa estar na sua abrangência.");
+    if (input.targetTeamId && !pedidoEntreSetores && !allowsTeam(scope, "tasks:write", input.targetTeamId)) throw new HttpError(403, "A tarefa da equipe precisa estar na sua abrangência.");
+    if (!input.targetClassroomId && !input.targetTeamId && classroomsOf(scope, "tasks:write") !== "all") throw new HttpError(403, "Escolha a turma ou a equipe da tarefa.");
+    if (input.targetTeamId) {
+      const team = await db.team.findFirst({ where: { id: input.targetTeamId, editionId }, select: { id: true, active: true, name: true } });
+      if (!team) throw new HttpError(400, "A equipe não pertence a esta edição.");
+      if (!team.active) throw new HttpError(409, "Esta equipe está inativa e não recebe novas atribuições.");
+      if (isFinanceTeamName(team.name)) throw new HttpError(409, "Financeiro é um módulo do sistema e não recebe tarefa de equipe.");
+    }
+    if (input.targetClassroomId) {
+      const classroom = await db.classroom.findFirst({ where: { id: input.targetClassroomId, editionId }, select: { id: true, active: true } });
+      if (!classroom) throw new HttpError(400, "A turma não pertence a esta edição.");
+      if (!classroom.active) throw new HttpError(409, "Esta turma está inativa e não recebe novas atribuições.");
+    }
+    if (input.assigneeVolunteerId) {
+      const roster = await rosterDaEdicao(db, editionId);
+      const alvo = { classroomId: input.targetClassroomId ?? null, teamId: input.targetTeamId ?? null };
+      if (!pessoaNoDestino(roster, input.assigneeVolunteerId, alvo)) throw new HttpError(400, "A pessoa escolhida não pertence ao destino da tarefa.");
+    }
+    const pending = pedidoEntreSetores;
     const task = await db.$transaction(async (tx) => {
       const created = await tx.task.create({ data: { editionId, title: input.title, details: input.details, createdById: scope.actor.userId, targetTeamId: input.targetTeamId ?? null, targetClassroomId: input.targetClassroomId ?? null, assigneeVolunteerId: input.assigneeVolunteerId ?? null, status: pending ? "PENDING_APPROVAL" : "READY" } });
       await tx.taskEvent.create({ data: { taskId: created.id, actorId: scope.actor.userId, action: "created", note: pending ? "Aguardando aprovação da coordenação geral." : null } });
       return created;
     });
-    if (pending) await notifyUsers(db, editionId, await usersBy(db, { editionId, role: "COORDINATION" }), { kind: "task.approval", title: "Pedido entre setores", body: `${input.title} aguarda aprovação antes de ser executada.` });
+    if (pending) {
+      const approvers = [...await usersBy(db, { editionId, role: "COORDINATION" }), ...await usersWithGrant(db, editionId, "tasks:approve")];
+      await notifyUsers(db, editionId, approvers, { kind: "task.approval", title: "Pedido entre setores", body: `${input.title} aguarda aprovação antes de ser executada.` });
+    }
     else await notifyUsers(db, editionId, input.targetTeamId ? await usersBy(db, { editionId, teamId: input.targetTeamId }) : await usersBy(db, { editionId, classroomId: input.targetClassroomId ?? undefined }), { kind: "task.ready", title: "Nova tarefa", body: input.title });
     return reply.code(201).send({ id: task.id, status: task.status });
   });
 
   app.post("/api/v1/editions/:editionId/tasks/:taskId/:action", async (request, reply) => {
     const params = readInput(z.object({ editionId: z.uuid(), taskId: z.uuid(), action: z.enum(["approve", "cancel", "complete", "reopen", "assign"]) }), request.params);
-    const scope = await access.requireEdition(request, reply, params.editionId, params.action === "approve" ? "tasks:approve" : "tasks:write", true);
+    const actionPermission = { approve: "tasks:approve", cancel: "tasks:cancel", complete: "tasks:complete", reopen: "tasks:reopen", assign: "tasks:assign" } as const;
+    const scope = await access.requireEdition(request, reply, params.editionId, actionPermission[params.action], true);
     if (!scope) return;
     const body = readInput(z.object({ note: z.string().trim().max(500).optional(), volunteerId: z.uuid().optional() }).strict(), request.body ?? {});
     const task = await db.task.findFirst({ where: { id: params.taskId, editionId: params.editionId } });
     if (!task) return reply.code(404).send({ message: "Tarefa não encontrada." });
-    const actor = { userId: scope.actor.userId, role: scope.role, teamId: scope.teamId, classroomId: scope.classroomId };
+    const destino = { classroomId: task.targetClassroomId, teamId: task.targetTeamId };
     if (params.action === "approve") {
-      if (!permits(scope.role, "tasks:approve")) return reply.code(403).send({ message: "Acesso indisponível." });
       if (task.status !== "PENDING_APPROVAL") throw new HttpError(409, "Esta tarefa não está aguardando aprovação.");
       await db.task.update({ where: { id: task.id }, data: { status: "READY", approvedById: scope.actor.userId, approvedAt: new Date() } });
       await db.taskEvent.create({ data: { taskId: task.id, actorId: scope.actor.userId, action: "approved" } });
       await notifyUsers(db, params.editionId, [task.createdById], { kind: "task.ready", title: "Tarefa aprovada", body: task.title });
     } else if (params.action === "cancel") {
-      if (!canCancelTask(actor, task)) return reply.code(403).send({ message: "Acesso indisponível." });
+      if (task.createdById !== scope.actor.userId && !targets(scope, "tasks:cancel", destino)) return reply.code(403).send({ message: "Acesso indisponível." });
       if (task.status === "DONE" || task.status === "CANCELLED") throw new HttpError(409, "Cancelar não conclui a tarefa. Reabra uma tarefa concluída se ela precisar voltar.");
       await db.task.update({ where: { id: task.id }, data: { status: "CANCELLED", cancelledById: scope.actor.userId, cancelledAt: new Date() } });
       await db.taskEvent.create({ data: { taskId: task.id, actorId: scope.actor.userId, action: "cancelled", note: body.note } });
     } else if (params.action === "complete") {
-      if (!executesTask(actor, task)) return reply.code(403).send({ message: "Acesso indisponível." });
+      if (!targets(scope, "tasks:complete", destino)) return reply.code(403).send({ message: "Acesso indisponível." });
       if (task.status === "PENDING_APPROVAL") throw new HttpError(409, "Esta tarefa ainda depende da aprovação da coordenação geral.");
       if (task.status !== "READY") throw new HttpError(409, "Esta tarefa não está pronta para conclusão.");
       await db.task.update({ where: { id: task.id }, data: { status: "DONE", completedById: scope.actor.userId, completedAt: new Date() } });
       await db.taskEvent.create({ data: { taskId: task.id, actorId: scope.actor.userId, action: "completed" } });
     } else if (params.action === "reopen") {
-      if (!executesTask(actor, task)) return reply.code(403).send({ message: "Acesso indisponível." });
+      if (!targets(scope, "tasks:reopen", destino)) return reply.code(403).send({ message: "Acesso indisponível." });
       if (task.status !== "DONE") throw new HttpError(409, "Somente uma tarefa concluída pode ser reaberta.");
       await db.task.update({ where: { id: task.id }, data: { status: "READY", completedAt: null, completedById: null } });
       await db.taskEvent.create({ data: { taskId: task.id, actorId: scope.actor.userId, action: "reopened", note: body.note ?? "Reaberta pelo responsável da execução." } });
     } else {
-      if (!executesTask(actor, task) && task.createdById !== scope.actor.userId) return reply.code(403).send({ message: "Acesso indisponível." });
+      if (!targets(scope, "tasks:assign", destino) && task.createdById !== scope.actor.userId) return reply.code(403).send({ message: "Acesso indisponível." });
       if (!body.volunteerId) throw new HttpError(400, "Escolha quem vai executar.");
-      const assignee = await db.editionAssignment.findFirst({ where: { editionId: params.editionId, volunteerId: body.volunteerId, active: true } });
-      const matches = assignee && ((task.targetClassroomId && assignee.classroomId === task.targetClassroomId) || (task.targetTeamId && assignee.teamId === task.targetTeamId));
-      if (!matches) throw new HttpError(400, "A pessoa escolhida não pertence ao destino da tarefa.");
+      const roster = await rosterDaEdicao(db, params.editionId);
+      if (!pessoaNoDestino(roster, body.volunteerId, { classroomId: task.targetClassroomId, teamId: task.targetTeamId })) throw new HttpError(400, "A pessoa escolhida não pertence ao destino da tarefa.");
       await db.task.update({ where: { id: task.id }, data: { assigneeVolunteerId: body.volunteerId } });
       await db.taskEvent.create({ data: { taskId: task.id, actorId: scope.actor.userId, action: "assigned" } });
     }
@@ -346,7 +402,7 @@ export function registerWork(app: FastifyInstance, db: PrismaClient, access: Acc
     const scope = await access.requireEdition(request, reply, editionId, "finance:write", true);
     if (!scope) return;
     const input = readInput(ledgerSchema, request.body);
-    assertOccurred(input.occurredOn);
+    assertOccurred(input.occurredOn, agora());
     const entry = await db.ledgerEntry.create({ data: { editionId, direction: input.direction, amount: input.amount, description: input.description, occurredOn: new Date(`${input.occurredOn}T00:00:00.000Z`), category: input.category, createdById: scope.actor.userId } });
     await db.auditLog.create({ data: { actorId: scope.actor.userId, editionId, action: "ledger.created", targetId: entry.id } });
     return reply.code(201).send({ id: entry.id });
@@ -361,7 +417,7 @@ export function registerWork(app: FastifyInstance, db: PrismaClient, access: Acc
     if (!original) return reply.code(404).send({ message: "Lançamento não encontrado." });
     if (original.reversesId) throw new HttpError(409, "Um estorno não pode ser estornado por este fluxo.");
     if (original.reversedBy) throw new HttpError(409, "Este lançamento já foi estornado.");
-    const reversal = await db.ledgerEntry.create({ data: { editionId: params.editionId, direction: original.direction === "IN" ? "OUT" : "IN", amount: original.amount, description: note.description || `Estorno: ${original.description}`, occurredOn: new Date(`${todayInSaoPaulo()}T00:00:00.000Z`), category: "estorno", reversesId: original.id, sponsorId: original.sponsorId, createdById: scope.actor.userId } });
+    const reversal = await db.ledgerEntry.create({ data: { editionId: params.editionId, direction: original.direction === "IN" ? "OUT" : "IN", amount: original.amount, description: note.description || `Estorno: ${original.description}`, occurredOn: new Date(`${todayInSaoPaulo(agora())}T00:00:00.000Z`), category: "estorno", reversesId: original.id, sponsorId: original.sponsorId, createdById: scope.actor.userId } });
     await db.auditLog.create({ data: { actorId: scope.actor.userId, editionId: params.editionId, action: "ledger.reversed", targetId: original.id } });
     return reply.code(201).send({ id: reversal.id });
   });
@@ -378,7 +434,7 @@ export function registerWork(app: FastifyInstance, db: PrismaClient, access: Acc
     const scope = await access.requireEdition(request, reply, editionId, "purchases:write", true);
     if (!scope) return;
     const input = readInput(purchaseSchema, request.body);
-    assertOccurred(input.occurredOn);
+    assertOccurred(input.occurredOn, agora());
     const key = request.headers["idempotency-key"]?.toString().slice(0, 80) || null;
     const receipt = decodeFile(input.receiptBase64, "O comprovante");
     const existing = key ? await db.purchase.findFirst({ where: { editionId, idempotencyKey: key }, include: { entry: true } }) : null;
@@ -431,7 +487,7 @@ export function registerWork(app: FastifyInstance, db: PrismaClient, access: Acc
     const scope = await access.requireEdition(request, reply, params.editionId, "finance:write", true);
     if (!scope) return;
     const input = readInput(ledgerSchema.pick({ amount: true, occurredOn: true, description: true }), request.body);
-    assertOccurred(input.occurredOn);
+    assertOccurred(input.occurredOn, agora());
     if (!await db.sponsor.findFirst({ where: { id: params.sponsorId, editionId: params.editionId }, select: { id: true } })) return reply.code(404).send({ message: "Patrocinador não encontrado." });
     const key = request.headers["idempotency-key"]?.toString().slice(0, 80) || null;
     const existing = key ? await db.ledgerEntry.findFirst({ where: { editionId: params.editionId, idempotencyKey: key } }) : null;
@@ -443,13 +499,14 @@ export function registerWork(app: FastifyInstance, db: PrismaClient, access: Acc
   app.get("/api/v1/editions/:editionId/reports/:kind", async (request, reply) => {
     const params = readInput(z.object({ editionId: z.uuid(), kind: z.enum(["enrollments", "attendance", "kitchen", "finance", "operations"]) }), request.params);
     const query = readInput(z.object({ format: z.enum(["csv", "pdf"]), date: isoDateSchema.optional(), classroomId: z.uuid().optional() }).strict(), request.query);
-    const permission = params.kind === "kitchen" ? "kitchen:read" : params.kind === "finance" ? "finance:read" : params.kind === "operations" ? "tasks:read" : params.kind === "attendance" ? "attendance:read" : "enrollments:read";
-    const scope = await access.requireEdition(request, reply, params.editionId, permission, false);
+    const permission = { kitchen: "kitchen:export", finance: "finance:export", operations: "tasks:export", attendance: "attendance:export", enrollments: "enrollments:export" } as const;
+    const scope = await access.requireEdition(request, reply, params.editionId, permission[params.kind], false);
     if (!scope) return;
-    if (scope.role === "CLASS_COORDINATOR" && query.classroomId && query.classroomId !== scope.classroomId) return reply.code(403).send({ message: "Acesso indisponível." });
-    if (params.kind === "attendance" && scope.role === "CLASS_COORDINATOR" && !scope.classroomId) return reply.code(403).send({ message: "Acesso indisponível." });
-    const classroomId = scope.role === "CLASS_COORDINATOR" ? scope.classroomId : query.classroomId;
-    const rows = await reportRows(db, scope, params.kind, query.date, classroomId);
+    const ids = classroomsOf(scope, permission[params.kind]);
+    if (query.classroomId && ids !== "all" && !ids.includes(query.classroomId)) return reply.code(403).send({ message: "Acesso indisponível." });
+    const classroomIds = query.classroomId ? [query.classroomId] : ids;
+    if (params.kind === "attendance" && classroomIds !== "all" && classroomIds.length === 0) return reply.code(403).send({ message: "Acesso indisponível." });
+    const rows = await reportRows(db, scope, params.kind, query.date, classroomIds, agora());
     const filename = `${params.kind}-${scope.edition.year}.${query.format === "pdf" ? "pdf" : "csv"}`;
     if (query.format === "pdf") return reply.header("content-disposition", `attachment; filename="${filename}"`).type("application/pdf").send(simplePdf(rows[0][0], rows.slice(1).map((row) => row.join(" · "))));
     return reply.header("content-disposition", `attachment; filename="${filename}"`).type("text/csv; charset=utf-8").send(spreadsheet(rows));
@@ -460,17 +517,24 @@ export function registerWork(app: FastifyInstance, db: PrismaClient, access: Acc
     const loaded = await access.loadScope(request, editionId);
     if (!loaded.ok) return accessDenied(reply, loaded.reason);
     const scope = loaded.scope;
-    const date = defaultDate(scope);
-    if (scope.role === "KITCHEN") {
-      return { role: scope.role, date, hint: "O preparo usa a chamada do dia. Abra a cozinha para ver presentes, restrições e cardápio." };
+    const date = defaultDate(scope, agora());
+    const veFinanceiro = allows(scope, "finance:read");
+    const veCompras = allows(scope, "purchases:read");
+    const veCozinha = allows(scope, "kitchen:read");
+    const veTarefas = allows(scope, "tasks:read");
+    const resposta: Record<string, unknown> = { role: scope.role, date };
+    if (veCompras) resposta.purchases = await db.purchase.count({ where: { editionId } });
+    if (veFinanceiro) {
+      const ledger = await db.ledgerEntry.findMany({ where: { editionId }, select: { direction: true, amount: true } });
+      resposta.balance = ledgerBalance(ledger.map((entry) => ({ direction: entry.direction, amount: entry.amount.toFixed(2) })));
     }
-    if (scope.role === "FINANCE" || scope.role === "PURCHASING") {
-      const ledger = scope.role === "FINANCE" ? await db.ledgerEntry.findMany({ where: { editionId }, select: { direction: true, amount: true } }) : [];
-      const purchases = await db.purchase.count({ where: { editionId } });
-      return { role: scope.role, purchases, balance: scope.role === "FINANCE" ? ledgerBalance(ledger.map((entry) => ({ direction: entry.direction, amount: entry.amount.toFixed(2) }))) : null };
+    if (veCozinha) resposta.hint = "O preparo usa a chamada do dia. Abra a cozinha para ver presentes, restrições e cardápio.";
+    if (veTarefas || (!veFinanceiro && !veCompras && !veCozinha)) {
+      resposta.pendingTasks = await db.task.count({ where: { editionId, status: allows(scope, "tasks:approve") ? "PENDING_APPROVAL" : { in: ["READY", "PENDING_APPROVAL"] }, ...taskListWhere(scope) } });
+      resposta.readOnly = scope.edition.status === "CLOSED";
+      resposta.ageReferenceDate = isoDate(scope.edition.ageReferenceDate);
     }
-    const tasks = await db.task.count({ where: { editionId, status: scope.role === "COORDINATION" ? "PENDING_APPROVAL" : { in: ["READY", "PENDING_APPROVAL"] }, ...(scope.role === "CLASS_COORDINATOR" ? { targetClassroomId: scope.classroomId } : {}), ...(scope.teamId && scope.role !== "COORDINATION" && scope.role !== "CLASS_COORDINATOR" ? { targetTeamId: scope.teamId } : {}) } });
-    return { role: scope.role, date, pendingTasks: tasks, readOnly: scope.edition.status === "CLOSED", ageReferenceDate: isoDate(scope.edition.ageReferenceDate) };
+    return resposta;
   });
 
   void audiencesOverlap;
@@ -485,8 +549,8 @@ function accessDenied(reply: FastifyReply, reason: "unauthenticated" | "password
   return reply.code(status).send({ message });
 }
 
-function defaultDate(scope: Scope) {
-  const today = todayInSaoPaulo();
+function defaultDate(scope: Scope, hoje = new Date()) {
+  const today = todayInSaoPaulo(hoje);
   const start = isoDate(scope.edition.startDate);
   const end = isoDate(scope.edition.endDate);
   if (today < start) return start;
@@ -494,30 +558,42 @@ function defaultDate(scope: Scope) {
   return today;
 }
 
-async function reportRows(db: PrismaClient, scope: Scope, kind: string, date: string | undefined, classroomId: string | null | undefined) {
+async function reportRows(db: PrismaClient, scope: Scope, kind: string, date: string | undefined, classroomIds: "all" | readonly string[], hoje = new Date()) {
+  const turma = classroomIds === "all" ? {} : { classroomId: { in: [...classroomIds] } };
   if (kind === "enrollments") {
-    const rows = await db.enrollment.findMany({ where: { editionId: scope.edition.id, ...(classroomId ? { classroomId } : {}) }, orderBy: [{ classroom: { name: "asc" } }, { registeredAt: "asc" }], include: { child: { select: { fullName: true, birthDate: true } }, classroom: { select: { name: true } } } });
+    const rows = await db.enrollment.findMany({ where: { editionId: scope.edition.id, ...turma }, orderBy: [{ classroom: { name: "asc" } }, { registeredAt: "asc" }], include: { child: { select: { fullName: true, birthDate: true } }, classroom: { select: { name: true } } } });
     return [["Inscrições", scope.edition.name], ["Criança", "Nascimento", "Idade na edição", "Turma", "Situação"], ...rows.map((row) => [row.child.fullName, isoDate(row.child.birthDate), String(ageOn(isoDate(row.child.birthDate), isoDate(scope.edition.ageReferenceDate))), row.classroom?.name ?? "Sem turma", row.status])];
   }
   if (kind === "attendance") {
-    const day = date ?? defaultDate(scope);
-    const rows = await db.enrollment.findMany({ where: { editionId: scope.edition.id, status: "CONFIRMED", ...(classroomId ? { classroomId } : {}) }, include: { child: { select: { fullName: true } }, classroom: { select: { name: true } }, attendance: { where: { date: new Date(`${day}T00:00:00.000Z`) } } } });
+    const day = date ?? defaultDate(scope, hoje);
+    const rows = await db.enrollment.findMany({ where: { editionId: scope.edition.id, status: "CONFIRMED", ...turma }, include: { child: { select: { fullName: true } }, classroom: { select: { name: true } }, attendance: { where: { date: new Date(`${day}T00:00:00.000Z`) } } } });
     return [["Presença", day], ["Criança", "Turma", "Situação"], ...rows.map((row) => [row.child.fullName, row.classroom?.name ?? "", row.attendance[0]?.status === "PRESENT" ? "Presente" : row.attendance[0]?.status === "ABSENT" ? "Ausente" : "Não marcado"])];
   }
   if (kind === "kitchen") {
-    const day = date ?? defaultDate(scope);
+    const day = date ?? defaultDate(scope, hoje);
+    const pessoas = await voluntariosDistintos(db, scope.edition.id, "all");
+    const presentes = await db.staffAttendance.findMany({ where: { editionId: scope.edition.id, date: new Date(`${day}T00:00:00.000Z`), status: "PRESENT" }, select: { volunteerId: true } });
+    const voluntariosPresentes = new Set(presentes.map((mark) => mark.volunteerId).filter((id) => pessoas.has(id))).size;
     const marks = await db.attendance.findMany({ where: { date: new Date(`${day}T00:00:00.000Z`), status: "PRESENT", enrollment: { editionId: scope.edition.id } }, select: { enrollment: { select: { classroom: { select: { name: true } }, child: { select: { fullName: true, restrictions: { where: { removedAt: null, scope: { in: ["DIETARY", "FOOD_ALLERGY"] } }, select: { notes: true, originalText: true, correctedText: true, term: { select: { label: true } } } } } } } } } });
-    return [["Restrições de quem está presente", day], ["Criança", "Turma", "Restrição", "Observação"], ...marks.flatMap((mark) => mark.enrollment.child.restrictions.map((restriction) => [mark.enrollment.child.fullName, mark.enrollment.classroom?.name ?? "", restriction.term?.label ?? restriction.correctedText ?? restriction.originalText ?? "", restriction.notes ?? ""]))];
+    return [["Restrições de quem está presente", day], ["Voluntários presentes", String(voluntariosPresentes)], ["Criança", "Turma", "Restrição", "Observação"], ...marks.flatMap((mark) => mark.enrollment.child.restrictions.map((restriction) => [mark.enrollment.child.fullName, mark.enrollment.classroom?.name ?? "", restriction.term?.label ?? restriction.correctedText ?? restriction.originalText ?? "", restriction.notes ?? ""]))];
   }
   if (kind === "finance") {
     const entries = await db.ledgerEntry.findMany({ where: { editionId: scope.edition.id }, orderBy: { occurredOn: "asc" } });
     const plain = entries.map((entry) => ({ direction: entry.direction, amount: entry.amount.toFixed(2) }));
     return [["Financeiro", scope.edition.name], ["Data", "Tipo", "Valor", "Categoria", "Descrição"], ...entries.map((entry) => [isoDate(entry.occurredOn), entry.direction === "IN" ? "Entrada" : "Saída", entry.amount.toFixed(2), entry.category, entry.description]), ["Saldo", "", ledgerBalance(plain), "", ""]];
   }
-  const tasks = await db.task.findMany({ where: { editionId: scope.edition.id }, orderBy: { createdAt: "desc" } });
-  const taskRows = [["Tarefas e ocorrências", scope.edition.name], ["Tarefa", "Situação", "Destino"], ...tasks.map((task) => [task.title, task.status, task.targetTeamId ? "Equipe" : "Turma"])];
-  if (!permits(scope.role, "occurrences:read")) return taskRows;
-  const occurrences = await db.occurrence.findMany({ where: { enrollment: { editionId: scope.edition.id, ...(classroomId ? { classroomId } : {}) } }, include: { enrollment: { select: { child: { select: { fullName: true } } } } } });
+  const tasks = await db.task.findMany({ where: { editionId: scope.edition.id, ...(classroomIds === "all" ? {} : { OR: [{ targetClassroomId: { in: [...classroomIds] } }, { createdById: scope.actor.userId }] }) }, orderBy: { createdAt: "desc" } });
+  const pessoas = await voluntariosDistintos(db, scope.edition.id, classroomIds);
+  const dia = date ?? defaultDate(scope, hoje);
+  const presentes = await db.staffAttendance.findMany({ where: { editionId: scope.edition.id, date: new Date(`${dia}T00:00:00.000Z`), status: "PRESENT" }, select: { volunteerId: true } });
+  const voluntariosPresentes = new Set(presentes.map((mark) => mark.volunteerId).filter((id) => pessoas.has(id))).size;
+  const taskRows = [["Tarefas e ocorrências", scope.edition.name], ["Pessoas na edição", String(pessoas.size)], ["Pessoas presentes no dia", String(voluntariosPresentes)], ["Tarefa", "Situação", "Destino"], ...tasks.map((task) => [task.title, task.status, task.targetTeamId ? "Equipe" : "Turma"])];
+  if (!allows(scope, "occurrences:read")) return taskRows;
+  const ocorrencias = classroomsOf(scope, "occurrences:read");
+  const salas = ocorrencias === "all" ? classroomIds : classroomIds === "all" ? ocorrencias : classroomIds.filter((id) => ocorrencias.includes(id));
+  if (salas !== "all" && salas.length === 0) return taskRows;
+  const filtroOcorrencia = salas === "all" ? {} : { classroomId: { in: [...salas] } };
+  const occurrences = await db.occurrence.findMany({ where: { enrollment: { editionId: scope.edition.id, ...filtroOcorrencia } }, include: { enrollment: { select: { child: { select: { fullName: true } } } } } });
   return [...taskRows, ["Ocorrência", "Tipo", "Cor", "Aviso", "Situação"], ...occurrences.map((item) => [item.enrollment.child.fullName, typeLabel[item.type], levelLabel[item.level], item.alertCoordination ? "Sim" : "Não", item.status])];
 }
 

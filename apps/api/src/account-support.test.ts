@@ -6,7 +6,7 @@ function fixture() {
   const db = {
     user: { findUnique: vi.fn().mockResolvedValue({ id: "account", volunteerId: "volunteer", active: true }) },
     volunteer: { findUnique: vi.fn().mockResolvedValue({ id: "volunteer" }) },
-    editionAssignment: { findFirst: vi.fn().mockResolvedValue({ editionId: "edition" }) },
+    editionAccess: { findFirst: vi.fn().mockResolvedValue({ editionId: "edition" }) },
   };
   return { db, client: db as unknown as PrismaClient };
 }
@@ -20,14 +20,14 @@ test("duplicate create stops before reading or changing any credential", async (
     select: { id: true, volunteerId: true, active: true } });
 });
 
-test("verification rejects wrong UUID, inactive accounts and missing active assignments", async () => {
+test("verification rejects wrong UUID, inactive accounts and missing active access", async () => {
   const { db, client } = fixture();
   await expect(preflightAccount(client, "verify", "coord", "other")).rejects.toThrow("ACCOUNT_LINK_MISMATCH");
   db.user.findUnique.mockResolvedValue({ id: "account", volunteerId: "volunteer", active: false });
   await expect(preflightAccount(client, "status", "coord", "volunteer")).rejects.toThrow("ACCOUNT_INACTIVE");
   db.user.findUnique.mockResolvedValue({ id: "account", volunteerId: "volunteer", active: true });
-  db.editionAssignment.findFirst.mockResolvedValue(null);
-  await expect(preflightAccount(client, "verify", "coord", "volunteer")).rejects.toThrow("ASSIGNMENT_NOT_FOUND");
+  db.editionAccess.findFirst.mockResolvedValue(null);
+  await expect(preflightAccount(client, "verify", "coord", "volunteer")).rejects.toThrow("ACCESS_NOT_FOUND");
 });
 
 test("sanitized diagnostics never include arbitrary messages or metadata", () => {

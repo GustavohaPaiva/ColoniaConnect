@@ -5,21 +5,44 @@ import {
 } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import type { createAccess } from "./access.js";
-import { deny, HttpError, readInput } from "./http.js";
-import { permits } from "./permissions.js";
+import { HttpError, readInput } from "./http.js";
+
+type Historico = {
+  edition: { id: string; name: string; year: number; status: "DRAFT" | "ACTIVE" | "CLOSED" };
+  role: string;
+  active: boolean;
+  teamName: string | null;
+  classroomName: string | null;
+};
+
+function historicoDoVoluntario(volunteer: {
+  assignments: Array<{ role: string; active: boolean; edition: Historico["edition"]; team: { name: string } | null; classroom: { name: string } | null }>;
+  participations?: Array<{ participationFunction: string; active: boolean; edition: Historico["edition"]; team: { name: string } | null; classroom: { name: string } | null }>;
+}) {
+  const atribuicoes = volunteer.assignments.map((item) => ({
+    edition: item.edition,
+    role: item.role,
+    active: item.active,
+    teamName: item.team?.name ?? null,
+    classroomName: item.classroom?.name ?? null,
+  }));
+  const participacoes = (volunteer.participations ?? []).map((item) => ({
+    edition: item.edition,
+    role: item.participationFunction,
+    active: item.active,
+    teamName: item.team?.name ?? null,
+    classroomName: item.classroom?.name ?? null,
+  }));
+  const repetida = (item: Historico) => atribuicoes.some((atual) => atual.edition.id === item.edition.id && atual.role === item.role && atual.teamName === item.teamName && atual.classroomName === item.classroomName && atual.active === item.active);
+  return [...atribuicoes, ...participacoes.filter((item) => !repetida(item))].sort((esquerda, direita) => direita.edition.year - esquerda.edition.year || esquerda.edition.name.localeCompare(direita.edition.name, "pt-BR"));
+}
 import { listVolunteerRegistry } from "./volunteer-registry.js";
 
 type Access = ReturnType<typeof createAccess>;
 
 export function registerVolunteers(app: FastifyInstance, db: PrismaClient, access: Access) {
-  async function requireVolunteers(request: Parameters<Access["requireCoordination"]>[0], reply: Parameters<Access["requireCoordination"]>[1], permission: "volunteers:read" | "volunteers:write") {
-    const actor = await access.requireCoordination(request, reply);
-    if (!actor) return null;
-    if (!permits("COORDINATION", permission)) {
-      deny(reply, "forbidden");
-      return null;
-    }
-    return actor;
+  async function requireVolunteers(request: Parameters<Access["requireAnywhere"]>[0], reply: Parameters<Access["requireAnywhere"]>[1], permission: "volunteers:read" | "volunteers:write") {
+    return access.requireAnywhere(request, reply, permission);
   }
 
   app.get("/api/v1/volunteers", async (request, reply) => {
@@ -97,6 +120,15 @@ export function registerVolunteers(app: FastifyInstance, db: PrismaClient, acces
             classroom: { select: { name: true } },
           },
         },
+        participations: {
+          orderBy: [{ edition: { year: "desc" } }, { edition: { name: "asc" } }],
+          select: {
+            participationFunction: true, active: true,
+            edition: { select: { id: true, name: true, year: true, status: true } },
+            team: { select: { name: true } },
+            classroom: { select: { name: true } },
+          },
+        },
       },
     });
     if (!volunteer) throw new HttpError(404, "Voluntário não encontrado.");
@@ -110,13 +142,7 @@ export function registerVolunteers(app: FastifyInstance, db: PrismaClient, acces
         ? { fullName: volunteer.emergencyName, relationship: volunteer.emergencyRelationship, phone: volunteer.emergencyPhone }
         : null,
       createdAt: volunteer.createdAt ? volunteer.createdAt.toISOString() : null,
-      participations: volunteer.assignments.map((item) => ({
-        edition: item.edition,
-        role: item.role,
-        active: item.active,
-        teamName: item.team?.name ?? null,
-        classroomName: item.classroom?.name ?? null,
-      })),
+      participations: historicoDoVoluntario(volunteer),
     };
   });
 }

@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { ChildRegistryItem, ChildRegistryPage } from "@colonia/shared";
 import { createApp } from "./app.js";
+import { montarEstruturaDeTeste } from "./estrutura-teste.js";
+import { concederAcessoDePapel, gravarConcessoesDoPapel } from "./concessoes.js";
 import { connectDatabase } from "./db.js";
 import type { PrismaClient } from "./generated/client.js";
 import { hashPassword } from "./security.js";
@@ -68,7 +70,8 @@ beforeAll(async () => {
   ctx.kitchen = await login(kitchen.username);
   for (const editionId of [ctx.editionA, ctx.editionB, ctx.editionC]) {
     await ctx.db.editionAssignment.create({ data: { editionId, volunteerId: coordination.volunteerId, role: "COORDINATION" } });
-    expect((await ctx.post(`editions/${editionId}/structure`, {}, ctx.coord)).statusCode).toBe(204);
+    await concederAcessoDePapel(ctx.db, editionId, coordination.volunteerId, "COORDINATION");
+    await montarEstruturaDeTeste(ctx.db, editionId);
   }
   ctx.room = async (editionId, ageGroup) => ctx.db.classroom.findFirstOrThrow({ where: { editionId, ageGroup }, select: { id: true, name: true } });
   const eight = await ctx.room(ctx.editionA, "8");
@@ -79,6 +82,12 @@ beforeAll(async () => {
     { editionId: ctx.editionA, volunteerId: roomEight.volunteerId, role: "CLASS_COORDINATOR", classroomId: eight.id },
     { editionId: ctx.editionA, volunteerId: kitchen.volunteerId, role: "KITCHEN", teamId: kitchenTeam.id },
   ] });
+  await concederAcessoDePapel(ctx.db, ctx.editionA, roomSix.volunteerId, "CLASS_COORDINATOR", { classroomId: six.id });
+  await concederAcessoDePapel(ctx.db, ctx.editionA, roomEight.volunteerId, "CLASS_COORDINATOR", { classroomId: eight.id });
+  await concederAcessoDePapel(ctx.db, ctx.editionA, kitchen.volunteerId, "KITCHEN", { teamId: kitchenTeam.id });
+  await gravarConcessoesDoPapel(ctx.db, ctx.editionA, roomSix.volunteerId, "CLASS_COORDINATOR");
+  await gravarConcessoesDoPapel(ctx.db, ctx.editionA, roomEight.volunteerId, "CLASS_COORDINATOR");
+  await gravarConcessoesDoPapel(ctx.db, ctx.editionA, kitchen.volunteerId, "KITCHEN");
   ctx.enroll = async (cookie, editionId, fullName, birthDate, existingChildId) => {
     const response = await ctx.post(`editions/${editionId}/children`, {
       existingChildId, fullName, birthDate,
@@ -231,7 +240,7 @@ it("age bands place 4 to 15 year olds and keep confirmation capacity intact", as
     expect(enrollment.status).toBe("WAITLISTED");
     expect(enrollment.classroom?.name).toBe(classroom);
   }
-  for (const [birthDate, pattern] of [["2023-01-17", /menos de 4/], ["2011-01-16", /colaborador/]] as const) {
+  for (const [birthDate, pattern] of [["2023-01-17", /Não há turma para 3 anos/], ["2011-01-16", /Não há turma para 16 anos/]] as const) {
     const response = await ctx.post(`editions/${ctx.editionA}/children`, {
       fullName: `Fora da Faixa ${ctx.suffix}`, birthDate,
       guardian: { fullName: "Helena Responsavel Silva", relationship: "mãe", phone: ctx.phone },
@@ -257,13 +266,13 @@ it("age bands place 4 to 15 year olds and keep confirmation capacity intact", as
     await ctx.db.classroom.update({ where: { id: ten.id }, data: { capacity: 20 } });
   }
 
-  expect((await ctx.post(`editions/${ctx.editionC}/close`, { justification: "Encerramento de teste da listagem de crianças." }, ctx.coord)).statusCode).toBe(200);
+  expect((await ctx.post(`editions/${ctx.editionC}/close`, { confirmation: "ENCERRAR" }, ctx.coord)).statusCode).toBe(200);
   const closed = await ctx.post(`editions/${ctx.editionC}/children`, {
     fullName: `Depois do Fim ${ctx.suffix}`, birthDate: "2019-01-16",
     guardian: { fullName: "Helena Responsavel Silva", relationship: "mãe", phone: ctx.phone },
   }, ctx.coord);
-  expect(closed.statusCode).toBe(409);
-  expect((await ctx.get(`editions/${ctx.editionC}/children/registry?q=${ctx.suffix}`, ctx.coord)).statusCode).toBe(200);
+  expect(closed.statusCode).toBe(403);
+  expect((await ctx.get(`editions/${ctx.editionC}/children/registry?q=${ctx.suffix}`, ctx.coord)).statusCode).toBe(403);
   expect((await ctx.get(`editions/${ctx.editionA}/kitchen?date=${reference}`, ctx.kitchen)).statusCode).toBe(200);
   expect(JSON.stringify((await ctx.get(`editions/${ctx.editionA}/kitchen?date=${reference}`, ctx.kitchen)).json())).not.toContain(`SEGREDO-${ctx.suffix}`);
 });
@@ -287,7 +296,8 @@ it("persists address and neuro profile, edits them, and keeps them off lists", a
   const kitchen = staff.find((item) => item.role === "KITCHEN");
   expect(coordination && coordinatorSix && coordinatorEight && kitchen).toBeTruthy();
   await ctx.db.editionAssignment.create({ data: { editionId: edition.id, volunteerId: coordination!.volunteerId, role: "COORDINATION" } });
-  expect((await ctx.post(`editions/${edition.id}/structure`, {}, ctx.coord)).statusCode).toBe(204);
+  await concederAcessoDePapel(ctx.db, edition.id, coordination!.volunteerId, "COORDINATION");
+  await montarEstruturaDeTeste(ctx.db, edition.id);
   const seven = await ctx.room(edition.id, "7");
   const eight = await ctx.room(edition.id, "8");
   const kitchenTeam = await ctx.db.team.findFirstOrThrow({ where: { editionId: edition.id, name: "Cozinha" } });
@@ -296,6 +306,12 @@ it("persists address and neuro profile, edits them, and keeps them off lists", a
     { editionId: edition.id, volunteerId: coordinatorSix!.volunteerId, role: "CLASS_COORDINATOR", classroomId: eight.id },
     { editionId: edition.id, volunteerId: kitchen!.volunteerId, role: "KITCHEN", teamId: kitchenTeam.id },
   ] });
+  await concederAcessoDePapel(ctx.db, edition.id, coordinatorEight!.volunteerId, "CLASS_COORDINATOR", { classroomId: seven.id });
+  await concederAcessoDePapel(ctx.db, edition.id, coordinatorSix!.volunteerId, "CLASS_COORDINATOR", { classroomId: eight.id });
+  await concederAcessoDePapel(ctx.db, edition.id, kitchen!.volunteerId, "KITCHEN", { teamId: kitchenTeam.id });
+  await gravarConcessoesDoPapel(ctx.db, edition.id, coordinatorEight!.volunteerId, "CLASS_COORDINATOR");
+  await gravarConcessoesDoPapel(ctx.db, edition.id, coordinatorSix!.volunteerId, "CLASS_COORDINATOR");
+  await gravarConcessoesDoPapel(ctx.db, edition.id, kitchen!.volunteerId, "KITCHEN");
 
   const phone = `117${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
   const secondary = `116${phone.slice(3)}`;
@@ -392,7 +408,8 @@ it("removes the child from the system and keeps a sibling who shares the guardia
   expect(coordination && coordinatorEight && kitchenStaff).toBeTruthy();
   for (const editionId of [edition.id, otherEdition.id]) {
     await ctx.db.editionAssignment.create({ data: { editionId, volunteerId: coordination!.volunteerId, role: "COORDINATION" } });
-    expect((await ctx.post(`editions/${editionId}/structure`, {}, ctx.coord)).statusCode).toBe(204);
+    await concederAcessoDePapel(ctx.db, editionId, coordination!.volunteerId, "COORDINATION");
+    await montarEstruturaDeTeste(ctx.db, editionId);
   }
   const room = await ctx.room(edition.id, "8");
   const kitchenTeam = await ctx.db.team.findFirstOrThrow({ where: { editionId: edition.id, name: "Cozinha" } });
@@ -400,6 +417,10 @@ it("removes the child from the system and keeps a sibling who shares the guardia
     { editionId: edition.id, volunteerId: coordinatorEight!.volunteerId, role: "CLASS_COORDINATOR", classroomId: room.id },
     { editionId: edition.id, volunteerId: kitchenStaff!.volunteerId, role: "KITCHEN", teamId: kitchenTeam.id },
   ] });
+  await concederAcessoDePapel(ctx.db, edition.id, coordinatorEight!.volunteerId, "CLASS_COORDINATOR", { classroomId: room.id });
+  await concederAcessoDePapel(ctx.db, edition.id, kitchenStaff!.volunteerId, "KITCHEN", { teamId: kitchenTeam.id });
+  await gravarConcessoesDoPapel(ctx.db, edition.id, coordinatorEight!.volunteerId, "CLASS_COORDINATOR");
+  await gravarConcessoesDoPapel(ctx.db, edition.id, kitchenStaff!.volunteerId, "KITCHEN");
 
   const fullName = `Lia Cancelada ${ctx.suffix} Souza`;
   const editedName = `Lia Preservada ${ctx.suffix} Souza`;

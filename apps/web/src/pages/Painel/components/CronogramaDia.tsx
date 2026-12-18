@@ -9,6 +9,7 @@ import { Vazio } from "@/components/ui/Vazio";
 import { useRecurso } from "@/hooks/useRecurso";
 import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
+import { permite } from "@/lib/permissoes";
 import {
   atualizarAtividade,
   criarAtividade,
@@ -41,9 +42,11 @@ export function CronogramaDia({
   dia: string;
   definirDia: (dia: string) => void;
 }) {
-  const podeGerir = edicao.role === "COORDINATION" && !edicao.readOnly;
+  const podeGerir = (permite(edicao, "schedule:create") || permite(edicao, "schedule:edit") || permite(edicao, "schedule:delete")) && !edicao.readOnly;
   const programacao = useRecurso(async () => {
-    const resposta = dia ? await obterCronograma(edicao.id, dia) : { activities: [], conflicts: [] };
+    const resposta = dia
+      ? await obterCronograma(edicao.id, dia)
+      : { activities: [], conflicts: [] };
     return { ...resposta, edicaoId: edicao.id, dia };
   }, [edicao.id, dia]);
   const [modal, setModal] = useState<AtividadeDia | null | "nova">(null);
@@ -54,9 +57,14 @@ export function CronogramaDia({
   const [removidas, setRemovidas] = useState<string[]>([]);
   const [momento, setMomento] = useState(relogioColonia);
   const manterAviso = useRef(false);
-  const pacote = programacao.dados?.edicaoId === edicao.id && programacao.dados.dia === dia ? programacao.dados : null;
+  const pacote =
+    programacao.dados?.edicaoId === edicao.id && programacao.dados.dia === dia
+      ? programacao.dados
+      : null;
   const atividades = ordenarAtividades(
-    (pacote?.activities ?? []).filter((item) => item.date === dia && !removidas.includes(item.id)),
+    (pacote?.activities ?? []).filter(
+      (item) => item.date === dia && !removidas.includes(item.id),
+    ),
   );
   const rotulo = dia ? rotuloDiaColonia(dia) : null;
 
@@ -120,13 +128,36 @@ export function CronogramaDia({
       setExcluindo(false);
     }
   }
-
+  /*
+  function Secao({
+    icone,
+    titulo,
+    children,
+  }: {
+    icone: ReactNode;
+    titulo: string;
+    children: ReactNode;
+  }) {
+    return (
+        <div className="mb-4 flex items-center gap-2.5">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#eaf3fc] text-brand">
+            {icone}
+          </span>
+          <h2 className="text-sm font-bold tracking-[-0.2px] text-[#243b56]">
+            {titulo}
+          </h2>
+        </div>
+        {children}
+      </section>
+    );
+  }
+*/
   return (
     <section
-      className="grid min-w-0 gap-5"
+      className="rounded-[22px] border border-[#e2e9f1] bg-white p-4 shadow-[0_1px_2px_#18324b08] sm:p-5"
       aria-labelledby="cronograma-dia-titulo"
     >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mb-4 flex justify-between">
         <div className="min-w-0">
           <h2
             id="cronograma-dia-titulo"
@@ -239,7 +270,9 @@ function CartaoAtividade({
         <div
           className={cn(
             "flex w-[5.5rem] shrink-0 flex-col items-center justify-center gap-1 border-r px-2 py-4 sm:w-28",
-            emAndamento ? "border-[#d6e6f6] bg-[#f3f8fd]" : "border-[#e8eef5] bg-[#f8fbfe]",
+            emAndamento
+              ? "border-[#d6e6f6] bg-[#f3f8fd]"
+              : "border-[#e8eef5] bg-[#f8fbfe]",
           )}
         >
           <time
@@ -257,7 +290,9 @@ function CartaoAtividade({
               {atividade.endTime}
             </time>
           ) : (
-            <span className="text-center text-[11px] leading-tight font-semibold text-[#8aa0b8]">Sem término</span>
+            <span className="text-center text-[11px] leading-tight font-semibold text-[#8aa0b8]">
+              Sem término
+            </span>
           )}
         </div>
         <div className="flex min-w-0 flex-1 items-start gap-2 px-3.5 py-3.5 sm:px-4">
@@ -266,7 +301,9 @@ function CartaoAtividade({
               <span
                 className={cn(
                   "mb-1.5 inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold tracking-wide",
-                  emAndamento ? "bg-[#1c5490] text-white" : "bg-[#eaf3fc] text-brand-dark",
+                  emAndamento
+                    ? "bg-[#1c5490] text-white"
+                    : "bg-[#eaf3fc] text-brand-dark",
                 )}
               >
                 {rotuloSituacao[situacao]}
@@ -283,10 +320,20 @@ function CartaoAtividade({
           </div>
           {podeGerir ? (
             <div className="flex shrink-0 gap-0.5">
-              <AcaoCronograma rotulo="Editar" descricao={`Editar ${atividade.title}`} className="text-[#5d738c] hover:bg-[#eaf3fc] hover:text-brand" onClick={aoEditar}>
+              <AcaoCronograma
+                rotulo="Editar"
+                descricao={`Editar ${atividade.title}`}
+                className="text-[#5d738c] hover:bg-[#eaf3fc] hover:text-brand"
+                onClick={aoEditar}
+              >
                 <Pencil aria-hidden className="size-3.5" />
               </AcaoCronograma>
-              <AcaoCronograma rotulo="Excluir" descricao={`Excluir ${atividade.title}`} className="text-[#8a6270] hover:bg-[#f8eef0] hover:text-feedback-error" onClick={aoExcluir}>
+              <AcaoCronograma
+                rotulo="Excluir"
+                descricao={`Excluir ${atividade.title}`}
+                className="text-[#8a6270] hover:bg-[#f8eef0] hover:text-feedback-error"
+                onClick={aoExcluir}
+              >
                 <Trash2 aria-hidden className="size-3.5" />
               </AcaoCronograma>
             </div>

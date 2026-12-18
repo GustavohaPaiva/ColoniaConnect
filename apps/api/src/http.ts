@@ -34,6 +34,32 @@ export function readInput<T>(schema: z.ZodType<T>, value: unknown): T {
   return parsed.data;
 }
 
+function textoDoErro(error: unknown, depth = 0): string {
+  if (!error || typeof error !== "object" || depth > 4) return "";
+  const atual = error as { message?: unknown; meta?: { message?: unknown }; cause?: unknown };
+  return [atual.message, atual.meta?.message, textoDoErro(atual.cause, depth + 1)]
+    .filter((item): item is string => typeof item === "string")
+    .join("\n");
+}
+
+/** Traduz as restrições desta etapa para a mensagem mostrada na interface. */
+export function databaseConstraintMessage(error: unknown) {
+  const texto = textoDoErro(error);
+  if (texto.includes("faixa_etaria_sobreposta")) return "Esta faixa etária coincide com outra turma ativa desta edição.";
+  if (texto.includes("faixa_etaria_invertida")) return "A idade mínima não pode ser maior que a idade máxima.";
+  if (texto.includes("matricula_em_turma_inativa")) return "Esta turma está inativa e não recebe novas matrículas.";
+  if (texto.includes("atribuicao_em_destino_inativo")) return "Este registro está inativo e não recebe novas atribuições.";
+  if (texto.includes("financeiro_nao_e_equipe")) return "Financeiro é um módulo do sistema e não recebe participação de equipe.";
+  if (texto.includes("participations_one_active_classroom_coordinator") || texto.includes("participations_one_active_team_coordinator")) {
+    return "Já existe um coordenador ativo neste destino.";
+  }
+  if (texto.includes("participations_volunteer_classroom_key") || texto.includes("participations_volunteer_team_key")) {
+    return "Esta pessoa já tem participação neste destino.";
+  }
+  if (texto.includes("participations_one_destination_check")) return "A participação precisa de uma turma ou de uma equipe.";
+  return null;
+}
+
 export function decodeFile(base64: string | undefined, label: string) {
   if (!base64) return null;
   const data = Buffer.from(base64.replace(/^data:[^;]+;base64,/, ""), "base64");

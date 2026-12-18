@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "./generated/client.js";
+import { acessoDeTeste } from "./acesso-teste.js";
 import { createApp } from "./app.js";
 
 const editionId = randomUUID();
@@ -12,9 +13,11 @@ function fixture(role = "COORDINATION", mustChangePassword = false) {
   const findFirst = vi.fn().mockResolvedValue(null);
   const edition = { id: editionId, status: "ACTIVE", name: "Edição", year: 2027,
     startDate: new Date("2027-01-16"), endDate: new Date("2027-01-31"), ageReferenceDate: new Date("2027-01-16") };
+  const acesso = acessoDeTeste(role, editionId, edition);
   const db = {
     session: { findUnique: vi.fn().mockResolvedValue({ expiresAt: new Date(Date.now() + 60000),
       user: { id: "user", username: "coord", active: true, mustChangePassword, volunteerId: "volunteer", volunteer: { fullName: "Coordenação" } } }) },
+    ...acesso,
     editionAssignment: { findFirst: vi.fn().mockImplementation(async ({ where }) =>
       where.editionId === editionId ? { role, teamId: null, classroomId: role === "CLASS_COORDINATOR" ? "room" : null, edition } : null) },
     enrollment: { findMany, findFirst },

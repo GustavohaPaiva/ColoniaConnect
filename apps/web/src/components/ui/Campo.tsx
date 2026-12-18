@@ -32,7 +32,7 @@ export function Campo({ rotulo, descricao, erro, children, className }: {
   }
 
   return (
-    <div className={cn("campo grid gap-1.5", className)}>
+    <div className={cn("campo grid min-w-0 gap-1.5", className)}>
       <label className="text-xs leading-[1.3] font-[550] text-[#687f99]" htmlFor={idControle}>{rotulo}</label>
       {conteudo}
       {descricao ? <p id={idDescricao} className="text-sm text-muted-foreground">{descricao}</p> : null}

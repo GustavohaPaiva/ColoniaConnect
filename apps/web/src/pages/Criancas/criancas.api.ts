@@ -22,7 +22,7 @@ export function listarCadastro(edicaoId: string, consulta: { q?: string; cursor?
 }
 
 export function listarTurmasCriancas(edicaoId: string) {
-  return requisitar<TurmaCrianca[]>(`/editions/${edicaoId}/classrooms`);
+  return requisitar<TurmaCrianca[]>(`/editions/${edicaoId}/classrooms?status=all`);
 }
 
 export function confirmarMatricula(edicaoId: string, criancaId: string) {

@@ -11,6 +11,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  classroomsByLabel,
   interpretarLinhaResponsavel,
   isoDate,
   presentationAssignmentSchema,
@@ -145,11 +146,10 @@ async function main() {
         erros.push(`Linha ${numero}: ${interpretada.value.date} não é um dia oficial da edição.`);
         return;
       }
-      const daFaixa = interpretada.value.ageGroup
-        ? turmas.filter((turma) => turma.ageGroup === interpretada.value.ageGroup)
-        : [];
-      if (interpretada.value.ageGroup && daFaixa.length !== 1) {
-        erros.push(`Linha ${numero}: a faixa ${interpretada.value.ageGroup} encontrou ${daFaixa.length} turmas na edição.`);
+      const rotulo = interpretada.value.turmaCsv;
+      const daFaixa = rotulo ? classroomsByLabel(turmas, rotulo) : [];
+      if (rotulo && daFaixa.length !== 1) {
+        erros.push(`Linha ${numero}: a turma "${rotulo}" encontrou ${daFaixa.length} turmas na edição.`);
         return;
       }
       const analisada = presentationAssignmentSchema.safeParse({
@@ -165,7 +165,7 @@ async function main() {
       }
       prontas.push({
         ...analisada.data,
-        ageGroup: interpretada.value.ageGroup,
+        ageGroup: daFaixa[0]?.ageGroup ?? null,
         classroomName: daFaixa[0]?.name ?? null,
         observacao: linha.observacao,
       });
@@ -238,8 +238,8 @@ async function main() {
     if (edicao.status === "CLOSED") throw new Error("A edição de 2027 está encerrada. A gravação fica bloqueada.");
 
     const antes = await db.presentationAssignment.count({ where: { editionId: edicao.id } });
-    const coordenacoes = await db.editionAssignment.findMany({
-      where: { editionId: edicao.id, role: "COORDINATION", active: true, volunteer: { user: { is: { active: true } } } },
+    const coordenacoes = await db.editionAccess.findMany({
+      where: { editionId: edicao.id, kind: "COORDINATION", active: true, volunteer: { user: { is: { active: true } } } },
       select: { volunteer: { select: { user: { select: { id: true, username: true, mustChangePassword: true } } } } },
     });
     const contas = coordenacoes.flatMap((item) => item.volunteer.user ? [item.volunteer.user] : [])

@@ -1,9 +1,20 @@
-import type { DiaryKind, DiaryRevisionAction } from "@colonia/shared";
+import type { DiaryKind, DiaryRevisionAction, PermissionGrant } from "@colonia/shared";
+import { hasGrant } from "@colonia/shared";
 import { formatarDataBrasileira } from "../../lib/datas";
 import type { RascunhoRelato, RelatoResumo } from "./diario.types";
 
-const PAPEIS_DIARIO = new Set(["COORDINATION", "CLASS_COORDINATOR"]);
-const fuso = "America/Sao_Paulo";
+export function podeVerDiario(concessoes: readonly PermissionGrant[]) {
+  return hasGrant(concessoes, "diary:read");
+}
+
+export function podeCriarRelato(
+  concessoes: readonly PermissionGrant[],
+  somenteLeitura: boolean,
+  diasOficiais: readonly string[],
+  dia: string,
+) {
+  return hasGrant(concessoes, "diary:create") && !somenteLeitura && diasOficiais.includes(dia);
+}
 
 export const rotulosTipoRelato: Record<DiaryKind, string> = {
   ACTIVITY: "Atividade",
@@ -17,21 +28,19 @@ export const rotulosRevisao: Record<DiaryRevisionAction, string> = {
   WITHDRAWN: "Retirada",
 };
 
-export const opcoesTipoRelato = (Object.entries(rotulosTipoRelato) as Array<[DiaryKind, string]>).map(([valor, rotulo]) => ({ valor, rotulo }));
+export const opcoesTipoRelato = (
+  Object.entries(rotulosTipoRelato) as Array<[DiaryKind, string]>
+).map(([valor, rotulo]) => ({ valor, rotulo }));
 
-export const classesLinhaRelato = "flex w-full flex-col gap-3 rounded-[22px] border border-[#e2e9f1] bg-white p-4 text-left shadow-[0_1px_2px_#18324b08] transition-colors hover:border-[#b9d4ee] focus-visible:shadow-[0_0_0_3px_#287bcd33] focus-visible:outline-none sm:flex-row sm:items-center sm:justify-between";
+export const classesLinhaRelato =
+  "flex w-full flex-col gap-3 rounded-[22px] border border-[#e2e9f1] bg-white p-4 text-left shadow-[0_1px_2px_#18324b08] transition-colors hover:border-[#b9d4ee] focus-visible:shadow-[0_0_0_3px_#287bcd33] focus-visible:outline-none sm:flex-row sm:items-center sm:justify-between";
 
 export const classesAcoesRelato = "flex flex-col gap-2 sm:flex-row sm:flex-wrap";
 
-export function podeVerDiario(papel: string) {
-  return PAPEIS_DIARIO.has(papel);
-}
-
-export function podeCriarRelato(papel: string, somenteLeitura: boolean, diasOficiais: readonly string[], dia: string) {
-  return podeVerDiario(papel) && !somenteLeitura && diasOficiais.includes(dia);
-}
-
-export function relatosDoDia<T extends { date: string }>(relatos: readonly T[], dia: string) {
+export function relatosDoDia<T extends { date: string }>(
+  relatos: readonly T[],
+  dia: string,
+) {
   return relatos.filter((relato) => relato.date === dia);
 }
 
@@ -39,10 +48,16 @@ export function alternarRelato(abertoId: string | null, id: string) {
   return abertoId === id ? null : id;
 }
 
+const fuso = "America/Sao_Paulo";
+
 export function horarioRelato(valor: string) {
   const data = new Date(valor);
   if (Number.isNaN(data.getTime())) return "";
-  return data.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: fuso });
+  return data.toLocaleString("pt-BR", {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone: fuso,
+  });
 }
 
 export function diaDoRelato(valor: string) {

@@ -26,8 +26,10 @@ Para criar os primeiros vínculos e a conta de coordenação, siga [Primeiro ace
 ## Verificação
 
 - `npm run build` gera o cliente Prisma, verifica o TypeScript e compila a interface.
-- `npm test` executa os testes da matriz. Com `TEST_DATABASE_URL` apontando para um PostgreSQL **descartável e já migrado**, também verifica sessão, isolamento de edição e disputa pela última vaga. O teste cria dados sintéticos e deixa os registros nesse banco.
+- `npm test` executa os testes da matriz. Com `TEST_DATABASE_URL` apontando para um PostgreSQL **descartável e já migrado**, também verifica sessão, isolamento de edição, disputa pela última vaga e as concessões por edição. O teste cria dados sintéticos e deixa os registros nesse banco.
 - `GET /api/v1/health` verifica se o processo responde. A integração com PostgreSQL é exercitada pelo teste de API.
+
+O banco remoto já recebeu as migrações até `20261217203000_classroom_team_active`. A pendente é `20261218180000_edition_close_and_access_authority`, e ela entra antes da API nova. A ordem, o backup e a recuperação estão em [Publicação](docs/publicacao.md). `npm run db:deploy` aplica as migrações pendentes do `DATABASE_URL` ou de `MIGRATION_DATABASE_URL` que estiverem no ambiente.
 
 ## Documentação
 
@@ -35,4 +37,5 @@ Para criar os primeiros vínculos e a conta de coordenação, siga [Primeiro ace
 - [Matriz de permissões](docs/permissoes.md)
 - [Primeiro acesso e recuperação](docs/primeiro-acesso.md)
 - [Planejamento Figma e Notion](docs/figma-notion.md)
-# ColoniaConnect
+- [O que está implementado](docs/implementacao.md)
+- [Publicação](docs/publicacao.md)

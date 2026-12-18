@@ -1,6 +1,7 @@
 export const REFERENCE_EDITION_YEAR = 2027;
 export const REFERENCE_EDITION_AGE_DATE = "2027-01-09";
 
+/** Faixas do modelo antigo, usadas para conferir o encaixe de idade. Uma edição nova não recebe estas turmas. */
 export const CLASSROOM_BANDS = [
   { ageGroup: "4-5", name: "4 e 5 anos", minAge: 4, maxAge: 5 },
   { ageGroup: "6", name: "6 anos", minAge: 6, maxAge: 6 },
@@ -13,11 +14,11 @@ export const CLASSROOM_BANDS = [
   { ageGroup: "estagio", name: "Estágio", minAge: 13, maxAge: 15 },
 ] as const;
 
+/** Nomes usados por demonstrações antigas. Uma edição nova não recebe esta lista, e Financeiro não é equipe. */
 export const SECTOR_TEAMS = [
   { name: "Cozinha", role: "KITCHEN" },
   { name: "Compras", role: "PURCHASING" },
   { name: "Recreação", role: "RECREATION" },
-  { name: "Financeiro", role: "FINANCE" },
 ] as const;
 
 export const ACCESS_ROLES = ["COORDINATION", "CLASS_COORDINATOR", "KITCHEN", "PURCHASING", "RECREATION", "FINANCE"] as const;
@@ -78,14 +79,59 @@ export function ageOn(birthDate: string, referenceDate: string): number {
   return age;
 }
 
-export function bandForAge(age: number) {
-  return CLASSROOM_BANDS.find((band) => age >= band.minAge && age <= band.maxAge) ?? null;
+export type ClassroomAgeRange = {
+  id: string;
+  name: string;
+  minAge: number | null;
+  maxAge: number | null;
+};
+
+export function ageFitsClassroom(age: number, classroom: { minAge: number | null; maxAge: number | null }) {
+  const { minAge, maxAge } = classroom;
+  return minAge != null && maxAge != null && Number.isInteger(minAge) && Number.isInteger(maxAge)
+    && minAge <= maxAge && age >= minAge && age <= maxAge;
 }
 
-export function enrollmentAgeMessage(age: number): string | null {
-  if (age < 4) return "Não há turma para crianças com menos de 4 anos na data da edição.";
-  if (age > 15) return "Quem tem mais de 15 anos na data da edição participa como colaborador, não como criança.";
-  return null;
+export type ClassroomAgeMatch<T extends ClassroomAgeRange> =
+  | { ok: true; classroom: T }
+  | { ok: false; reason: "none" | "conflict"; classrooms: T[] };
+
+/** Uma turma cuja faixa inclui a idade, inclusive os limites. Faixa ausente não participa. Mais de uma turma impede a escolha. */
+export function matchClassroomForAge<T extends ClassroomAgeRange>(classrooms: readonly T[], age: number): ClassroomAgeMatch<T> {
+  const matches = classrooms.filter((classroom) => ageFitsClassroom(age, classroom));
+  if (matches.length === 1) return { ok: true, classroom: matches[0]! };
+  if (matches.length === 0) return { ok: false, reason: "none", classrooms: [] };
+  return { ok: false, reason: "conflict", classrooms: matches };
+}
+
+export function classroomPlacementMessage(age: number, result: Extract<ClassroomAgeMatch<ClassroomAgeRange>, { ok: false }>) {
+  const idade = `${age} ${age === 1 ? "ano" : "anos"}`;
+  if (result.reason === "none") return `Não há turma para ${idade} na data da edição.`;
+  const nomes = result.classrooms.map((classroom) => classroom.name).join(", ");
+  return `Há mais de uma turma compatível com ${idade} na data da edição: ${nomes}. Ajuste as faixas antes de continuar.`;
+}
+
+export function assignClassroomForAge<T extends ClassroomAgeRange>(
+  classrooms: readonly T[],
+  age: number,
+  allowedIds: "all" | readonly string[],
+): { ok: true; classroom: T } | { ok: false; message: string } {
+  const placed = matchClassroomForAge(classrooms, age);
+  if (!placed.ok) return { ok: false, message: classroomPlacementMessage(age, placed) };
+  if (allowedIds !== "all" && !allowedIds.includes(placed.classroom.id)) {
+    return { ok: false, message: "A idade na data da edição não corresponde à sua abrangência." };
+  }
+  return placed;
+}
+
+export function classroomsByLabel<T extends { name: string; ageGroup: string }>(classrooms: readonly T[], label: string): T[] {
+  const bruto = label.trim().toLowerCase();
+  const texto = normalizeName(label);
+  if (!bruto || !texto) return [];
+  return classrooms.filter((classroom) => {
+    const grupo = classroom.ageGroup.trim().toLowerCase();
+    return grupo === bruto || normalizeName(classroom.ageGroup) === texto || normalizeName(classroom.name) === texto;
+  });
 }
 
 export function addCalendarYears(value: string, years: number): string {
@@ -213,12 +259,18 @@ export function taskStartsPending(input: {
   creatorRole: string;
   creatorTeamId: string | null;
   creatorClassroomId: string | null;
+  creatorTeamIds?: readonly string[];
+  creatorClassroomIds?: readonly string[];
   targetTeamId: string | null;
   targetClassroomId: string | null;
 }) {
   if (input.creatorRole === "COORDINATION") return false;
-  const sameClass = Boolean(input.targetClassroomId && input.targetClassroomId === input.creatorClassroomId && !input.targetTeamId);
-  const sameTeam = Boolean(input.targetTeamId && input.targetTeamId === input.creatorTeamId && !input.targetClassroomId);
+  const classrooms = new Set<string>(input.creatorClassroomIds ?? []);
+  const teams = new Set<string>(input.creatorTeamIds ?? []);
+  if (input.creatorClassroomId) classrooms.add(input.creatorClassroomId);
+  if (input.creatorTeamId) teams.add(input.creatorTeamId);
+  const sameClass = Boolean(input.targetClassroomId && classrooms.has(input.targetClassroomId) && !input.targetTeamId);
+  const sameTeam = Boolean(input.targetTeamId && teams.has(input.targetTeamId) && !input.targetClassroomId);
   return !sameClass && !sameTeam;
 }
 

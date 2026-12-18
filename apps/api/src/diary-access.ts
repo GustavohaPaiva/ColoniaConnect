@@ -1,9 +1,9 @@
-export function podeAlterarRelato(papel: string, autorId: string, atorId: string, retirado: boolean) {
+/** Autoria do relato. `modera` vem de diary:moderate; sem ela, só o autor altera ou exclui. */
+export function podeAlterarRelato(modera: boolean, autorId: string, atorId: string, retirado: boolean) {
   if (retirado) return false;
-  return podeExcluirRelato(papel, autorId, atorId);
+  return podeExcluirRelato(modera, autorId, atorId);
 }
 
-export function podeExcluirRelato(papel: string, autorId: string, atorId: string) {
-  if (papel === "COORDINATION") return true;
-  return papel === "CLASS_COORDINATOR" && autorId === atorId;
+export function podeExcluirRelato(modera: boolean, autorId: string, atorId: string) {
+  return modera || autorId === atorId;
 }

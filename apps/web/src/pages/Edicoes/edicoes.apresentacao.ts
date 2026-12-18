@@ -80,3 +80,7 @@ export function celulasDoMesNoAno(ano: number, mes: number) {
   }
   return celulas;
 }
+
+export function podeConfirmarEncerramento(texto: string) {
+  return texto === "ENCERRAR";
+}

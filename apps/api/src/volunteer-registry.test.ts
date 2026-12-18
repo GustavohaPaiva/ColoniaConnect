@@ -2,6 +2,7 @@ import { expect, test, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { volunteerProfileSchema, volunteerRegistryQuerySchema } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
+import { acessoDeTeste } from "./acesso-teste.js";
 import { createApp } from "./app.js";
 
 const editionId = randomUUID();
@@ -44,8 +45,12 @@ function fixture(role = "COORDINATION") {
   const userCreate = vi.fn();
   const assignmentCreate = vi.fn();
   const edition = { id: editionId, status: "ACTIVE", name: "Edição", year: 2027, startDate: new Date("2027-01-16"), endDate: new Date("2027-01-31"), ageReferenceDate: new Date("2027-01-09") };
+  const acesso = acessoDeTeste(role, editionId, edition);
   const db = {
     session: { findUnique: vi.fn().mockResolvedValue({ expiresAt: new Date(Date.now() + 60_000), user: { id: "user", username: "coord", active: true, mustChangePassword: false, volunteerId: "volunteer", volunteer: { fullName: "Coordenação" } } }) },
+    editionAccess: acesso.editionAccess,
+    editionPermission: acesso.editionPermission,
+    participation: acesso.participation,
     editionAssignment: {
       findFirst: vi.fn().mockImplementation(async ({ where }) => {
         if (where?.role === "COORDINATION") return role === "COORDINATION" ? { editionId } : null;
@@ -55,8 +60,8 @@ function fixture(role = "COORDINATION") {
       findMany: vi.fn().mockResolvedValue([]),
       create: assignmentCreate,
     },
-    edition: { findFirst: vi.fn().mockResolvedValue({ id: editionId }) },
-    team: { findFirst: vi.fn().mockImplementation(async ({ where }) => where?.id === teamId && where.editionId === editionId ? { id: teamId } : null) },
+    edition: { findUnique: acesso.edition.findUnique, findFirst: vi.fn().mockResolvedValue({ id: editionId }) },
+    team: { findFirst: vi.fn().mockImplementation(async ({ where }) => where?.id === teamId && where.editionId === editionId ? { id: teamId, name: "Cozinha", active: true } : null) },
     volunteer: {
       create: volunteerCreate,
       findMany: vi.fn().mockResolvedValue([{ id: "vol-1", fullName: "Ana Clara Souza", birthDate: new Date("1990-04-02T00:00:00.000Z"), phone: "11987654321" }]),
@@ -178,7 +183,10 @@ test("the individual record stays with coordination and the edition staff route 
       payload: { fullName: "Monitor da Sala", role: "MONITOR", teamId },
     });
     expect(legacy.statusCode).toBe(201);
-    expect(coordination.assignmentCreate).toHaveBeenCalled();
+    expect(legacy.json()).toEqual({ volunteerId: "vol-novo" });
+    expect(coordination.volunteerCreate).toHaveBeenCalled();
+    expect(coordination.assignmentCreate).not.toHaveBeenCalled();
+    expect(coordination.userCreate).not.toHaveBeenCalled();
   } finally { await coordination.app.close(); }
 
   const kitchen = await appFor("KITCHEN");

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Campo } from "@/components/ui/Campo";
 import { Entrada } from "@/components/ui/Entrada";
 import { Seletor } from "@/components/ui/Seletor";
-import { rotulosFaixa, rotulosHistorico, rotulosOrdenacao, rotulosSituacao } from "../criancas.rotulos";
+import { faixasDasTurmas, rotulosHistorico, rotulosOrdenacao, rotulosSituacao } from "../criancas.rotulos";
 import type { FiltrosCriancas, TurmaCrianca } from "../criancas.types";
 
 type Propriedades = {
@@ -25,6 +25,7 @@ export function FiltrosCriancas({ edicao, edicoes, aoEscolherEdicao, coordenacao
   const situacoes = coordenacao
     ? [{ valor: "", rotulo: "Todas as situações" }, ...Object.entries(rotulosSituacao).map(([valor, rotulo]) => ({ valor, rotulo }))]
     : [{ valor: "", rotulo: "Todas as situações" }, ...Object.entries(rotulosSituacao).filter(([valor]) => valor !== "NONE").map(([valor, rotulo]) => ({ valor, rotulo }))];
+  const faixas = faixasDasTurmas(turmas);
   const extras = [filtros.ageGroup, filtros.ageMin, filtros.ageMax, coordenacao ? filtros.classroomId : "", coordenacao ? filtros.history : ""].filter(Boolean).length;
 
   return (
@@ -62,7 +63,7 @@ export function FiltrosCriancas({ edicao, edicoes, aoEscolherEdicao, coordenacao
         </summary>
         <div className="grid gap-3 border-t border-border px-4 py-4 md:grid-cols-2 xl:grid-cols-4">
           <Campo rotulo="Faixa da turma">
-            <Seletor valor={filtros.ageGroup} aoMudar={(valor) => aoFiltrar("ageGroup", valor)} opcoes={[{ valor: "", rotulo: "Todas as faixas" }, ...rotulosFaixa.map((faixa) => ({ valor: faixa.valor, rotulo: faixa.rotulo }))]} />
+            <Seletor valor={filtros.ageGroup} aoMudar={(valor) => aoFiltrar("ageGroup", valor)} opcoes={[{ valor: "", rotulo: "Todas as faixas" }, ...faixas.map((faixa) => ({ valor: faixa.valor, rotulo: faixa.rotulo }))]} />
           </Campo>
           <Campo rotulo="Idade mínima">
             <Entrada inputMode="numeric" value={filtros.ageMin} onChange={(evento) => aoFiltrar("ageMin", evento.target.value.replace(/\D/g, "").slice(0, 3))} placeholder="De" />
@@ -72,7 +73,7 @@ export function FiltrosCriancas({ edicao, edicoes, aoEscolherEdicao, coordenacao
           </Campo>
           {coordenacao ? (
             <Campo rotulo="Turma da edição">
-              <Seletor valor={filtros.classroomId} aoMudar={(valor) => aoFiltrar("classroomId", valor)} opcoes={[{ valor: "", rotulo: "Todas as turmas" }, ...turmas.map((turma) => ({ valor: turma.id, rotulo: turma.name }))]} />
+              <Seletor valor={filtros.classroomId} aoMudar={(valor) => aoFiltrar("classroomId", valor)} opcoes={[{ valor: "", rotulo: "Todas as turmas" }, ...turmas.map((turma) => ({ valor: turma.id, rotulo: turma.active === false ? `${turma.name} (inativa)` : turma.name }))]} />
             </Campo>
           ) : null}
           {coordenacao ? (
@@ -91,7 +92,8 @@ function FiltrosAtivos({ busca, filtros, coordenacao, turmas, aoBuscar, aoFiltra
   const chips: Array<{ id: string; rotulo: string; aoRemover: () => void }> = [];
   if (busca.trim()) chips.push({ id: "q", rotulo: `Nome: ${busca.trim()}`, aoRemover: () => aoBuscar("") });
   if (filtros.status) chips.push({ id: "status", rotulo: rotulosSituacao[filtros.status], aoRemover: () => aoFiltrar("status", "") });
-  if (filtros.ageGroup) chips.push({ id: "faixa", rotulo: rotulosFaixa.find((faixa) => faixa.valor === filtros.ageGroup)?.rotulo ?? "Faixa", aoRemover: () => aoFiltrar("ageGroup", "") });
+  const faixas = faixasDasTurmas(turmas);
+  if (filtros.ageGroup) chips.push({ id: "faixa", rotulo: faixas.find((faixa) => faixa.valor === filtros.ageGroup)?.rotulo ?? "Faixa", aoRemover: () => aoFiltrar("ageGroup", "") });
   if (filtros.ageMin || filtros.ageMax) chips.push({ id: "idade", rotulo: `Idade ${filtros.ageMin || "…"}–${filtros.ageMax || "…"}`, aoRemover: () => { aoFiltrar("ageMin", ""); aoFiltrar("ageMax", ""); } });
   if (coordenacao && filtros.classroomId) chips.push({ id: "turma", rotulo: turmas.find((turma) => turma.id === filtros.classroomId)?.name ?? "Turma", aoRemover: () => aoFiltrar("classroomId", "") });
   if (coordenacao && filtros.history) chips.push({ id: "historico", rotulo: rotulosHistorico[filtros.history], aoRemover: () => aoFiltrar("history", "") });

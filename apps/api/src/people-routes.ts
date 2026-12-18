@@ -1,14 +1,17 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
-  ageOn, assistSchema, bandForAge, childAddressSchema, childInputSchema, childPreviewSchema, childRegistryQuerySchema, duplicateReasons,
-  enrollmentAgeMessage, isoDate, medicationSchema, neuroInputSchema, normalizeName, personNameSchema, restrictionInputSchema,
+  ageOn, assignClassroomForAge, assistSchema, childAddressSchema, childInputSchema, childPreviewSchema, childRegistryQuerySchema, duplicateReasons,
+  isoDate, medicationSchema, neuroInputSchema, normalizeName, personNameSchema, restrictionInputSchema,
   termSchema, volunteerSchema,
 } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import type { createAccess } from "./access.js";
+import { destinoVisivel, rosterDaEdicao } from "./atuacao.js";
+import { allows, classroomsOf } from "./alcance.js";
 import { listChildRegistry } from "./child-registry.js";
-import { confirmChildEnrollment, deleteChild } from "./enrollment-flow.js";
+import { confirmChildEnrollment, deleteChild, editionClassrooms } from "./enrollment-flow.js";
+import { ehCoordenacaoAtiva } from "./concessoes.js";
 import { hashPassword, temporaryPassword } from "./security.js";
 import { HttpError, phoneDigits, readInput } from "./http.js";
 
@@ -82,7 +85,7 @@ async function enrollmentFor(db: PrismaClient, editionId: string, childId: strin
 
 export function registerPeople(app: FastifyInstance, db: PrismaClient, access: Access) {
   app.get("/api/v1/accounts", async (request, reply) => {
-    if (!await access.requireCoordination(request, reply)) return;
+    if (!await access.requireAnywhere(request, reply, "accounts:reset")) return;
     const users = await db.user.findMany({
       orderBy: { username: "asc" },
       select: {
@@ -100,9 +103,10 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
   });
 
   app.post("/api/v1/accounts/:userId/reset", async (request, reply) => {
-    const actor = await access.requireCoordination(request, reply);
+    const actor = await access.requireAnywhere(request, reply, "accounts:reset");
     if (!actor) return;
     const { userId } = readInput(z.object({ userId: z.uuid() }), request.params);
+    if (await protegeCoordenacao(db, actor.volunteerId, userId)) throw new HttpError(403, "A coordenação geral não é alterada por este acesso.");
     const password = temporaryPassword();
     const passwordHash = await hashPassword(password);
     const updated = await db.$transaction(async (tx) => {
@@ -120,9 +124,10 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
   });
 
   app.post("/api/v1/accounts/:userId/active", async (request, reply) => {
-    const actor = await access.requireCoordination(request, reply);
+    const actor = await access.requireAnywhere(request, reply, "accounts:activate");
     if (!actor) return;
     const { userId } = readInput(z.object({ userId: z.uuid() }), request.params);
+    if (await protegeCoordenacao(db, actor.volunteerId, userId)) throw new HttpError(403, "A coordenação geral não é alterada por este acesso.");
     const { active } = readInput(z.object({ active: z.boolean() }).strict(), request.body);
     const result = await db.user.updateMany({ where: { id: userId }, data: { active } });
     if (!result.count) return reply.code(404).send({ message: "Conta não encontrada." });
@@ -135,16 +140,12 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
     const { editionId } = readInput(editionParams, request.params);
     const scope = await access.requireEdition(request, reply, editionId, "staff:read", false);
     if (!scope) return;
-    const seeAccounts = scope.role === "COORDINATION";
-    const rows = await db.editionAssignment.findMany({
-      where: { editionId, active: true, ...(scope.role === "CLASS_COORDINATOR" ? { classroomId: scope.classroomId } : scope.role === "COORDINATION" ? {} : { teamId: scope.teamId }) },
-      include: { volunteer: { include: { user: { select: { id: true, username: true, active: true, mustChangePassword: true } } } }, team: { select: { name: true } }, classroom: { select: { name: true } } },
-      orderBy: { volunteer: { fullName: "asc" } },
-    });
+    const seeAccounts = allows(scope, "accounts:reset") || allows(scope, "accounts:activate");
+    const rows = (await rosterDaEdicao(db, editionId)).filter((row) => destinoVisivel(scope, "staff:read", row));
     return rows.map((row) => ({
-      volunteerId: row.volunteerId, name: row.volunteer.fullName, phone: row.volunteer.phone, role: row.role,
-      teamId: row.teamId, teamName: row.team?.name ?? null, classroomId: row.classroomId, classroomName: row.classroom?.name ?? null,
-      account: seeAccounts && row.volunteer.user ? { id: row.volunteer.user.id, username: row.volunteer.user.username, active: row.volunteer.user.active, mustChangePassword: row.volunteer.user.mustChangePassword } : row.volunteer.user ? { active: row.volunteer.user.active } : null,
+      volunteerId: row.volunteerId, name: row.name, phone: row.phone, role: row.role,
+      teamId: row.teamId, teamName: row.teamName, classroomId: row.classroomId, classroomName: row.classroomName,
+      account: seeAccounts && row.account ? row.account : row.account ? { active: row.account.active } : null,
     }));
   });
 
@@ -154,28 +155,12 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
     if (!scope) return;
     const input = readInput(volunteerSchema, request.body);
     const phone = phoneDigits(input.phone);
-    if (input.role === "MONITOR" && input.username) throw new HttpError(400, "Monitores não recebem acesso ao sistema.");
-    if (input.role === "COORDINATION" && (input.teamId || input.classroomId)) throw new HttpError(400, "A coordenação geral não fica vinculada a uma turma ou equipe.");
-    if (input.role === "CLASS_COORDINATOR" && !input.classroomId) throw new HttpError(400, "Escolha a turma do coordenador.");
-    if (["KITCHEN", "PURCHASING", "RECREATION", "FINANCE"].includes(input.role) && !input.teamId) throw new HttpError(400, "Escolha a equipe deste responsável.");
-    if (input.role === "MONITOR" && !input.teamId && !input.classroomId) throw new HttpError(400, "Vincule o monitor a uma equipe ou turma.");
-    if (input.classroomId && !await db.classroom.findFirst({ where: { id: input.classroomId, editionId }, select: { id: true } })) throw new HttpError(400, "A turma não pertence a esta edição.");
-    if (input.teamId && !await db.team.findFirst({ where: { id: input.teamId, editionId }, select: { id: true } })) throw new HttpError(400, "A equipe não pertence a esta edição.");
-    if (input.role === "CLASS_COORDINATOR" && await db.editionAssignment.findFirst({ where: { editionId, role: "CLASS_COORDINATOR", classroomId: input.classroomId, active: true }, select: { volunteerId: true } })) {
-      throw new HttpError(409, "Esta turma já tem um coordenador ativo.");
-    }
-    const password = input.username ? temporaryPassword() : null;
-    const passwordHash = password ? await hashPassword(password) : null;
     const created = await db.$transaction(async (tx) => {
       const volunteer = await tx.volunteer.create({ data: { fullName: input.fullName, phone } });
-      await tx.editionAssignment.create({ data: { editionId, volunteerId: volunteer.id, role: input.role, teamId: input.teamId ?? null, classroomId: input.classroomId ?? null } });
-      if (input.username && password) {
-        await tx.user.create({ data: { username: input.username, volunteerId: volunteer.id, passwordHash: passwordHash!, mustChangePassword: true } });
-      }
       await tx.auditLog.create({ data: { actorId: scope.actor.userId, editionId, action: "volunteer.created", targetId: volunteer.id } });
       return volunteer.id;
     });
-    return reply.code(201).send({ volunteerId: created, temporaryPassword: password });
+    return reply.code(201).send({ volunteerId: created });
   });
 
   // Lista só as matrículas desta edição. Ocorrências depende de enrollmentId, status e fullName.
@@ -183,9 +168,10 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
     const { editionId } = readInput(editionParams, request.params);
     const scope = await access.requireEdition(request, reply, editionId, "children:read", false);
     if (!scope) return;
-    if (scope.role === "CLASS_COORDINATOR" && !scope.classroomId) return reply.code(403).send({ message: "Acesso indisponível." });
+    const ids = classroomsOf(scope, "children:read");
+    if (ids !== "all" && ids.length === 0) return reply.code(403).send({ message: "Acesso indisponível." });
     const rows = await db.enrollment.findMany({
-      where: { editionId, ...(scope.role === "CLASS_COORDINATOR" ? { classroomId: scope.classroomId! } : {}) },
+      where: { editionId, ...(ids === "all" ? {} : { classroomId: { in: ids } }) },
       orderBy: [{ classroom: { name: "asc" } }, { child: { fullName: "asc" } }],
       take: 500,
       select: { id: true, status: true, registeredAt: true, child: { select: { id: true, fullName: true, birthDate: true } }, classroom: { select: { id: true, name: true } } },
@@ -228,22 +214,14 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
 
   app.post("/api/v1/editions/:editionId/children", async (request, reply) => {
     const { editionId } = readInput(editionParams, request.params);
-    const scope = await access.requireEdition(request, reply, editionId, "children:write", true);
+    const scope = await access.requireEdition(request, reply, editionId, "children:create", true);
     if (!scope) return;
     const input = readInput(childInputSchema, request.body);
     const age = ageOn(input.birthDate, isoDate(scope.edition.ageReferenceDate));
-    const blocked = enrollmentAgeMessage(age);
-    if (blocked) throw new HttpError(409, blocked);
-    const band = bandForAge(age);
-    if (!band) throw new HttpError(409, "Não há turma para esta idade na data da edição.");
-    const classroom = scope.role === "CLASS_COORDINATOR"
-      ? await db.classroom.findFirst({ where: { id: scope.classroomId ?? "", editionId } })
-      : await db.classroom.findFirst({ where: { editionId, ageGroup: band.ageGroup } });
-    if (!classroom) throw new HttpError(409, "Crie as turmas da edição antes de inscrever.");
-    if (classroom.minAge != null && classroom.maxAge != null && (age < classroom.minAge || age > classroom.maxAge)) {
-      throw new HttpError(409, "A idade na data da edição não corresponde à sua turma.");
-    }
-    if (scope.role === "CLASS_COORDINATOR" && classroom.id !== scope.classroomId) throw new HttpError(403, "Acesso indisponível.");
+    const ids = classroomsOf(scope, "children:create");
+    const placed = assignClassroomForAge(await editionClassrooms(db, editionId), age, ids);
+    if (!placed.ok) throw new HttpError(409, placed.message);
+    const classroom = placed.classroom;
     try {
       const childId = await db.$transaction(async (tx) => {
         const current = input.existingChildId ? await tx.child.findUnique({ where: { id: input.existingChildId } }) : null;
@@ -284,9 +262,15 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
     const { editionId, childId } = readInput(childParams, request.params);
     const scope = await access.requireEdition(request, reply, editionId, "children:read", false);
     if (!scope) return;
-    if (scope.role !== "COORDINATION") {
-      const enrollment = await enrollmentFor(db, editionId, childId, scope.role === "CLASS_COORDINATOR" ? scope.classroomId : null);
-      if (!enrollment) return reply.code(404).send({ message: "Criança não encontrada nesta edição." });
+    const ids = classroomsOf(scope, "children:read");
+    const registro = allows(scope, "children:registry");
+    if (!registro) {
+      if (ids !== "all" && ids.length === 0) return reply.code(404).send({ message: "Criança não encontrada nesta edição." });
+      const enrollment = await enrollmentFor(db, editionId, childId, null);
+      const classroomId = enrollment?.classroom?.id ?? null;
+      if (!enrollment || (ids !== "all" && (!classroomId || !ids.includes(classroomId)))) {
+        return reply.code(404).send({ message: "Criança não encontrada nesta edição." });
+      }
     }
     const child = await db.child.findUnique({
       where: { id: childId },
@@ -310,7 +294,7 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
         phone: item.guardian.phone, secondaryPhone: item.guardian.secondaryPhone,
       })),
       medications: child.medications, restrictions: child.restrictions.map((item) => ({ ...item, label: item.term?.label ?? item.correctedText ?? item.originalText })),
-      history: child.enrollments.map((item) => ({
+      history: child.enrollments.filter((item) => registro || item.edition.id === editionId).map((item) => ({
         enrollmentId: item.id,
         edition: item.edition,
         classroomId: item.classroom?.id ?? null,
@@ -333,7 +317,7 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
 
   app.put("/api/v1/editions/:editionId/children/:childId/care", async (request, reply) => {
     const { editionId, childId } = readInput(childParams, request.params);
-    const scope = await access.requireEdition(request, reply, editionId, "children:write", true);
+    const scope = await access.requireEdition(request, reply, editionId, "children:edit", true);
     if (!scope) return;
     const body = readInput(z.object({
       fullName: personNameSchema.optional(),
@@ -349,8 +333,11 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
       medications: z.array(medicationSchema).max(20).optional(),
       restrictions: z.array(restrictionInputSchema).max(30).optional(),
     }).strict(), request.body);
-    if (scope.role !== "COORDINATION") {
-      if (!await enrollmentFor(db, editionId, childId, scope.role === "CLASS_COORDINATOR" ? scope.classroomId : null)) {
+    const ids = classroomsOf(scope, "children:edit");
+    if (ids !== "all") {
+      const enrollment = await enrollmentFor(db, editionId, childId, null);
+      const classroomId = enrollment?.classroom?.id ?? null;
+      if (!enrollment || !classroomId || !ids.includes(classroomId)) {
         return reply.code(404).send({ message: "Criança não encontrada nesta edição." });
       }
     } else if (!await db.child.findUnique({ where: { id: childId }, select: { id: true } })) {
@@ -410,14 +397,26 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
     const params = readInput(childParams, request.params);
     const scope = await access.requireEdition(request, reply, params.editionId, "enrollments:manage", true);
     if (!scope) return;
+    const ids = classroomsOf(scope, "enrollments:manage");
+    if (ids !== "all") {
+      const enrollment = await enrollmentFor(db, params.editionId, params.childId, null);
+      const classroomId = enrollment?.classroom?.id ?? null;
+      if (!enrollment || !classroomId || !ids.includes(classroomId)) return reply.code(404).send({ message: "Criança não encontrada nesta edição." });
+    }
     await confirmChildEnrollment(db, { ...params, actorId: scope.actor.userId });
     return reply.code(204).send();
   });
 
   app.delete("/api/v1/editions/:editionId/children/:childId", async (request, reply) => {
     const params = readInput(childParams, request.params);
-    const scope = await access.requireEdition(request, reply, params.editionId, "children:write", true);
+    const scope = await access.requireEdition(request, reply, params.editionId, "children:delete", true);
     if (!scope) return;
+    const ids = classroomsOf(scope, "children:delete");
+    if (ids !== "all") {
+      const enrollment = await enrollmentFor(db, params.editionId, params.childId, null);
+      const classroomId = enrollment?.classroom?.id ?? null;
+      if (!enrollment || !classroomId || !ids.includes(classroomId)) return reply.code(404).send({ message: "Criança não encontrada nesta edição." });
+    }
     await deleteChild(db, { ...params, actorId: scope.actor.userId });
     return reply.code(204).send();
   });
@@ -429,7 +428,7 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
   });
 
   app.post("/api/v1/restriction-terms", async (request, reply) => {
-    const actor = await access.requireCoordination(request, reply);
+    const actor = await access.requireAnywhere(request, reply, "restrictions:write");
     if (!actor) return;
     const input = readInput(termSchema, request.body);
     const normalized = normalizeName(input.label);
@@ -441,7 +440,7 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
 
   app.post("/api/v1/editions/:editionId/restriction-assist", async (request, reply) => {
     const { editionId } = readInput(editionParams, request.params);
-    if (!await access.requireEdition(request, reply, editionId, "children:write", false)) return;
+    if (!await access.requireEdition(request, reply, editionId, "children:edit", false)) return;
     const input = readInput(assistSchema, request.body);
     const terms = await db.restrictionTerm.findMany({ where: { scope: input.scope, active: true }, select: { id: true, label: true } });
     const matches = terms.filter((term) => normalizeName(term.label) === normalizeName(input.text));
@@ -452,4 +451,10 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
       matches,
     };
   });
+}
+
+async function protegeCoordenacao(db: PrismaClient, actorVolunteerId: string, userId: string) {
+  const alvo = await db.user.findUnique({ where: { id: userId }, select: { volunteerId: true } });
+  if (!alvo || !await ehCoordenacaoAtiva(db, alvo.volunteerId)) return false;
+  return !await ehCoordenacaoAtiva(db, actorVolunteerId);
 }

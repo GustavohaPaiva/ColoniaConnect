@@ -19,46 +19,6 @@ import {
 } from "lucide-react";
 import type { IdModulo } from "@/types/pagina";
 
-export const navegacaoPorPapel: Record<string, IdModulo[]> = {
-  COORDINATION: [
-    "home",
-    "children",
-    "enrollment",
-    "attendance",
-    "kitchen",
-    "occurrences",
-    "schedule",
-    "tasks",
-    "finance",
-    "sponsors",
-    "people",
-    "reports",
-    "editControl",
-  ],
-  CLASS_COORDINATOR: [
-    "home",
-    "children",
-    "enrollment",
-    "attendance",
-    "occurrences",
-    "schedule",
-    "tasks",
-    "reports",
-  ],
-  KITCHEN: ["home", "kitchen", "attendance", "schedule", "tasks"],
-  PURCHASING: ["home", "finance", "attendance", "schedule", "tasks"],
-  RECREATION: ["home", "attendance", "schedule", "tasks"],
-  FINANCE: [
-    "home",
-    "finance",
-    "sponsors",
-    "attendance",
-    "schedule",
-    "tasks",
-    "reports",
-  ],
-};
-
 export const rotulosModulo: Record<IdModulo, string> = {
   home: "Painel",
   children: "Crianças",
@@ -131,18 +91,18 @@ export const gruposNavegacao: GrupoNavegacao[] = [
     id: "colonia",
     rotulo: "Colônia",
     icone: Trees,
-    itens: ["children", "enrollment", "attendance"], // "kitchen"
+    itens: ["children", "enrollment", "attendance", "kitchen"],
   },
   {
     id: "operacao",
     rotulo: "Operação",
     icone: ListChecks,
-    itens: [], // "occurrences", "tasks"
+    itens: ["occurrences", "schedule", "tasks"],
   },
   {
     id: "gestao",
     rotulo: "Gestão",
     icone: Briefcase,
-    itens: ["people", "editControl"], // "finance", "sponsors", "reports"
+    itens: ["people", "editControl", "finance", "sponsors", "reports"],
   },
 ];

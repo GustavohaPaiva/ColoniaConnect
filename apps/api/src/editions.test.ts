@@ -21,6 +21,7 @@ function contagem(parcial: Record<string, number> = {}) {
 
 function banco() {
   let coordenacao = true;
+  let cargoPermanente = false;
   let diasDoRascunho: Array<{ date: Date }> = [];
   let atividades: Array<{ date: Date }> = [];
   let atribuicoes: Array<{ date: Date }> = [];
@@ -29,6 +30,7 @@ function banco() {
   const editionUpdate = vi.fn(async () => ({ id: diasId }));
   const dayUpsert = vi.fn(async () => ({ editionId: diasId }));
   const assignmentCreate = vi.fn(async () => ({ id: "assignment-id" }));
+  const accessCreate = vi.fn(async () => ({ editionId: "created-id", volunteerId: "volunteer-1" }));
   const staffChanges = vi.fn(async () => 0);
   const historica = {
     id: edicaoId,
@@ -89,11 +91,26 @@ function banco() {
         },
       })),
     },
+    user: {
+      findUnique: vi.fn(async () => ({ generalCoordination: cargoPermanente, active: true })),
+    },
     editionAssignment: {
       findFirst: vi.fn(async ({ where }: { where?: { role?: string } }) => (
         where?.role === "COORDINATION" && coordenacao ? { editionId: historica.id } : null
       )),
       create: assignmentCreate,
+    },
+    editionAccess: {
+      findFirst: vi.fn(async ({ where }: { where?: { kind?: string; volunteerId?: string } }) => (
+        coordenacao && where?.kind === "COORDINATION" && (!where.volunteerId || where.volunteerId === "volunteer-1")
+          ? { editionId: historica.id, volunteerId: "volunteer-1" }
+          : null
+      )),
+      findUnique: vi.fn(async () => null),
+      findMany: vi.fn(async ({ where }: { where?: { kind?: string; volunteerId?: string } } = {}) => (
+        coordenacao && where?.kind === "COORDINATION" && !where.volunteerId ? [{ volunteerId: "volunteer-1" }] : []
+      )),
+      create: accessCreate,
     },
     edition: {
       findMany: vi.fn(async () => [historica, semDias]),
@@ -136,8 +153,10 @@ function banco() {
     editionUpdate,
     dayUpsert,
     assignmentCreate,
+    accessCreate,
     staffChanges,
     definirCoordenacao: (valor: boolean) => { coordenacao = valor; },
+    definirCargoPermanente: (valor: boolean) => { cargoPermanente = valor; },
     definirDiasRascunho: (dias: Array<{ date: Date }>) => { diasDoRascunho = dias; },
     definirAtividades: (rows: Array<{ date: Date }>) => { atividades = rows; },
     definirAtribuicoes: (rows: Array<{ date: Date }>) => { atribuicoes = rows; },
@@ -218,9 +237,10 @@ test("creating an edition assigns Colônia de Férias and rejects years outside 
         ageReferenceDate: new Date("2028-01-09T00:00:00.000Z"),
       }),
     });
-    expect(contexto.assignmentCreate).toHaveBeenCalledWith({
-      data: { editionId: "created-id", volunteerId: "volunteer-1", role: "COORDINATION" },
+    expect(contexto.accessCreate).toHaveBeenCalledWith({
+      data: { editionId: "created-id", volunteerId: "volunteer-1", kind: "COORDINATION", active: true },
     });
+    expect(contexto.assignmentCreate).not.toHaveBeenCalled();
 
     for (const year of [2000, 2100]) {
       contexto.editionCreate.mockClear();
@@ -236,6 +256,26 @@ test("creating an edition assigns Colônia de Férias and rejects years outside 
     const negado = await app.inject({ method: "POST", url: "/api/v1/editions", headers, payload: { year: 2029 } });
     expect(negado.statusCode).toBe(403);
     expect(contexto.editionCreate).not.toHaveBeenCalled();
+  } finally {
+    await app.close();
+  }
+});
+
+test("permanent coordination does not open another edition or a closed edition", async () => {
+  const contexto = banco();
+  contexto.definirCoordenacao(false);
+  contexto.definirCargoPermanente(true);
+  const app = await createApp(contexto.db, origin);
+  try {
+    const encerrada = await app.inject({ method: "GET", url: `/api/v1/editions/${edicaoId}`, headers: { cookie } });
+    expect(encerrada.statusCode).toBe(403);
+    const outra = await app.inject({ method: "GET", url: `/api/v1/editions/${diasId}/classrooms`, headers: { cookie } });
+    expect(outra.statusCode).toBe(403);
+    const operacaoEncerrada = await app.inject({ method: "GET", url: `/api/v1/editions/${edicaoId}/classrooms`, headers: { cookie } });
+    expect(operacaoEncerrada.statusCode).toBe(403);
+    const criada = await app.inject({ method: "POST", url: "/api/v1/editions", headers, payload: { year: 2031, name: "Próxima edição" } });
+    expect(criada.statusCode).toBe(201);
+    expect(contexto.editionCreate).toHaveBeenCalled();
   } finally {
     await app.close();
   }

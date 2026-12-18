@@ -29,6 +29,24 @@ enum Role {
   @@schema("colonia")
 }
 
+/// Função dentro de uma turma ou equipe. A coordenação geral não entra aqui.
+enum ParticipationFunction {
+  COORDINATOR
+  SUPPORT
+  MONITOR
+  VOLUNTEER
+
+  @@schema("colonia")
+}
+
+/// Porta de entrada da edição. Independente da função e das concessões.
+enum EditionAccessKind {
+  OPERATIONAL
+  COORDINATION
+
+  @@schema("colonia")
+}
+
 enum EnrollmentStatus {
   WAITLISTED
   RESERVED
@@ -145,6 +163,15 @@ enum DiaryRevisionAction {
   @@schema("colonia")
 }
 
+enum PermissionScopeKind {
+  OWN
+  CLASSROOMS
+  TEAMS
+  ALL
+
+  @@schema("colonia")
+}
+
 model Edition {
   id                 String              @id @default(uuid()) @db.Uuid
   year               Int
@@ -175,6 +202,9 @@ model Edition {
   notifications      Notification[]
   operatingDays      EditionOperatingDay[]
   diaryEntries       ClassroomDiaryEntry[]
+  permissions        EditionPermission[]
+  participations     Participation[]
+  editionAccess      EditionAccess[]
   closedBy           User?               @relation("EditionCloser", fields: [closedById], references: [id], onDelete: Restrict)
 
   @@unique([year, name])
@@ -207,6 +237,9 @@ model Volunteer {
   createdAt             DateTime?           @default(now()) @map("created_at") @db.Timestamptz
   user                  User?
   assignments           EditionAssignment[]
+  permissions           EditionPermission[]
+  participations        Participation[]
+  editionAccess         EditionAccess[]
   staffAttendance       StaffAttendance[]
   assignedTasks         Task[]              @relation("TaskAssignee")
 
@@ -222,6 +255,8 @@ model User {
   passwordHash        String               @map("password_hash")
   active              Boolean              @default(true)
   mustChangePassword  Boolean              @default(false) @map("must_change_password")
+  /// Cargo permanente. Permite criar edições futuras e não reabre o acesso operacional de uma edição encerrada.
+  generalCoordination Boolean              @default(false) @map("general_coordination")
   volunteer           Volunteer            @relation(fields: [volunteerId], references: [id])
   sessions            Session[]
   occurrencesAuthored Occurrence[]         @relation("OccurrenceAuthor")
@@ -253,6 +288,7 @@ model User {
   diaryEntries        ClassroomDiaryEntry[]    @relation("DiaryAuthor")
   diaryWithdrawals    ClassroomDiaryEntry[]    @relation("DiaryWithdrawer")
   diaryRevisions      ClassroomDiaryRevision[]
+  permissionsUpdated  EditionPermission[]      @relation("PermissionEditor")
 
   @@map("users")
   @@schema("colonia")
@@ -274,14 +310,19 @@ model Team {
   id              String              @id @default(uuid()) @db.Uuid
   editionId       String              @map("edition_id") @db.Uuid
   name            String
+  /// Ativa recebe atribuição. Inativa permanece para consulta e para o histórico.
+  active          Boolean             @default(true)
   edition         Edition             @relation(fields: [editionId], references: [id])
   assignments     EditionAssignment[]
   staffAttendance StaffAttendance[]
   activities      Activity[]
   tasks           Task[]
+  permissionTeams EditionPermissionTeam[]
+  participations  Participation[]
 
   @@unique([editionId, id])
   @@unique([editionId, name])
+  @@index([editionId, active], map: "teams_edition_id_active_idx")
   @@map("teams")
   @@schema("colonia")
 }
@@ -303,6 +344,52 @@ model EditionAssignment {
   @@index([editionId, teamId])
   @@index([editionId, classroomId])
   @@map("edition_assignments")
+  @@schema("colonia")
+}
+
+/// Participação de uma pessoa em uma turma ou equipe desta edição.
+/// Não cria conta, não concede módulo e não substitui o vínculo antigo.
+/// Um destino só. Uma linha por pessoa nesse destino. Um coordenador ativo por turma e por equipe.
+/// Os índices parciais e a recusa da equipe Financeiro estão na migração.
+model Participation {
+  id                    String                @id @default(uuid()) @db.Uuid
+  editionId             String                @map("edition_id") @db.Uuid
+  volunteerId           String                @map("volunteer_id") @db.Uuid
+  participationFunction ParticipationFunction @map("participation_function")
+  classroomId           String?               @map("classroom_id") @db.Uuid
+  teamId                String?               @map("team_id") @db.Uuid
+  active                Boolean               @default(true)
+  createdAt             DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  edition               Edition               @relation(fields: [editionId], references: [id], onDelete: Restrict)
+  volunteer             Volunteer             @relation(fields: [volunteerId], references: [id], onDelete: Restrict)
+  classroom             Classroom?            @relation(fields: [editionId, classroomId], references: [editionId, id], onDelete: Restrict)
+  team                  Team?                 @relation(fields: [editionId, teamId], references: [editionId, id], onDelete: Restrict)
+
+  @@index([editionId, volunteerId])
+  @@index([volunteerId])
+  @@index([editionId, classroomId])
+  @@index([editionId, teamId])
+  @@map("participations")
+  @@schema("colonia")
+}
+
+/// Autorização para entrar numa edição. Vale só para este par edição e voluntário.
+/// Desligar o acesso ou encerrar a edição altera estas linhas e preserva conta, voluntário e as outras edições.
+/// A sessão continua sendo da conta. O efeito imediato depende de consultar esta linha a cada requisição;
+/// apagar a sessão derrubaria outra edição aberta da mesma pessoa.
+model EditionAccess {
+  editionId   String            @map("edition_id") @db.Uuid
+  volunteerId String            @map("volunteer_id") @db.Uuid
+  kind        EditionAccessKind
+  active      Boolean           @default(true)
+  grantedAt   DateTime          @default(now()) @map("granted_at") @db.Timestamptz
+  revokedAt   DateTime?         @map("revoked_at") @db.Timestamptz
+  edition     Edition           @relation(fields: [editionId], references: [id], onDelete: Restrict)
+  volunteer   Volunteer         @relation(fields: [volunteerId], references: [id], onDelete: Restrict)
+
+  @@id([editionId, volunteerId])
+  @@index([volunteerId, active])
+  @@map("edition_access")
   @@schema("colonia")
 }
 
@@ -358,6 +445,9 @@ model Classroom {
   minAge          Int?                @map("min_age")
   maxAge          Int?                @map("max_age")
   capacity        Int                 @default(20)
+  /// Ativa recebe matrícula e atribuição. Inativa permanece para consulta e para o histórico.
+  /// A faixa das turmas ativas da mesma edição não se sobrepõe; a regra está na migração.
+  active          Boolean             @default(true)
   edition         Edition             @relation(fields: [editionId], references: [id])
   enrollments     Enrollment[]
   assignments     EditionAssignment[]
@@ -367,9 +457,12 @@ model Classroom {
   tasks           Task[]
   staffAttendance StaffAttendance[]
   diaryEntries    ClassroomDiaryEntry[]
+  permissionClassrooms EditionPermissionClassroom[]
+  participations       Participation[]
 
   @@unique([editionId, id])
   @@unique([editionId, name])
+  @@index([editionId, active], map: "classrooms_edition_id_active_idx")
   @@map("classrooms")
   @@schema("colonia")
 }
@@ -887,6 +980,7 @@ model AuditLog {
   editionId String?  @map("edition_id") @db.Uuid
   action    String
   targetId  String?  @map("target_id") @db.Uuid
+  details   Json?    @db.JsonB
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   actor     User?    @relation(fields: [actorId], references: [id], onDelete: Restrict)
   edition   Edition? @relation(fields: [editionId], references: [id], onDelete: Restrict)
@@ -894,5 +988,52 @@ model AuditLog {
   @@index([actorId, createdAt])
   @@index([editionId, createdAt])
   @@map("audit_logs")
+  @@schema("colonia")
+}
+
+model EditionPermission {
+  id          String                     @id @default(uuid()) @db.Uuid
+  editionId   String                     @map("edition_id") @db.Uuid
+  volunteerId String                     @map("volunteer_id") @db.Uuid
+  permission  String
+  scopeKind   PermissionScopeKind        @map("scope_kind")
+  createdAt   DateTime                   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime                   @updatedAt @map("updated_at") @db.Timestamptz
+  updatedById String?                    @map("updated_by") @db.Uuid
+  edition     Edition                    @relation(fields: [editionId], references: [id], onDelete: Restrict)
+  volunteer   Volunteer                  @relation(fields: [volunteerId], references: [id], onDelete: Restrict)
+  updatedBy   User?                      @relation("PermissionEditor", fields: [updatedById], references: [id], onDelete: Restrict)
+  classrooms  EditionPermissionClassroom[]
+  teams       EditionPermissionTeam[]
+
+  @@unique([editionId, volunteerId, permission])
+  @@index([volunteerId])
+  @@index([editionId, permission])
+  @@index([updatedById])
+  @@map("edition_permissions")
+  @@schema("colonia")
+}
+
+model EditionPermissionClassroom {
+  permissionId String            @map("permission_id") @db.Uuid
+  classroomId  String            @map("classroom_id") @db.Uuid
+  permission   EditionPermission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  classroom    Classroom         @relation(fields: [classroomId], references: [id], onDelete: Restrict)
+
+  @@id([permissionId, classroomId])
+  @@index([classroomId])
+  @@map("edition_permission_classrooms")
+  @@schema("colonia")
+}
+
+model EditionPermissionTeam {
+  permissionId String            @map("permission_id") @db.Uuid
+  teamId       String            @map("team_id") @db.Uuid
+  permission   EditionPermission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  team         Team              @relation(fields: [teamId], references: [id], onDelete: Restrict)
+
+  @@id([permissionId, teamId])
+  @@index([teamId])
+  @@map("edition_permission_teams")
   @@schema("colonia")
 }

@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "./generated/client.js";
+import { acessoDeTeste } from "./acesso-teste.js";
 import { createApp } from "./app.js";
 import { confirmChildEnrollment } from "./enrollment-flow.js";
 import { HttpError } from "./http.js";
@@ -24,6 +25,7 @@ type Room = {
   id: string;
   editionId: string;
   ageGroup: string;
+  name: string;
   capacity: number;
   minAge: number | null;
   maxAge: number | null;
@@ -97,20 +99,17 @@ function memory(rows: Row[], rooms: Room[]) {
         const key = where.editionId_childId;
         const found = rows.find((item) => item.editionId === key.editionId && item.childId === key.childId);
         if (!found) return null;
-        const room = rooms.find((item) => item.id === found.classroomId);
         return {
           ...found,
           child: { birthDate: found.birthDate },
           edition: { status: found.editionStatus, ageReferenceDate: found.ageReferenceDate },
-          classroom: room ? { id: room.id, ageGroup: room.ageGroup } : null,
         };
       },
     },
     classroom: {
-      findFirst: async ({ where }: { where: { editionId: string; ageGroup: string } }) => {
-        const room = rooms.find((item) => item.editionId === where.editionId && item.ageGroup === where.ageGroup);
-        return room ? { id: room.id } : null;
-      },
+      findMany: async ({ where }: { where: { editionId: string } }) => rooms
+        .filter((item) => item.editionId === where.editionId)
+        .map((item) => ({ id: item.id, name: item.name, minAge: item.minAge, maxAge: item.maxAge })),
     },
     $transaction: async (run: (client: typeof tx) => Promise<void>) => {
       transactions += 1;
@@ -121,7 +120,7 @@ function memory(rows: Row[], rooms: Room[]) {
 }
 
 function room(partial: Partial<Room> & Pick<Room, "id" | "editionId" | "ageGroup">): Room {
-  return { capacity: 20, minAge: Number(partial.ageGroup), maxAge: Number(partial.ageGroup), ...partial };
+  return { capacity: 20, name: partial.ageGroup, minAge: Number(partial.ageGroup), maxAge: Number(partial.ageGroup), ...partial };
 }
 
 async function confirm(rows: Row[], rooms: Room[], editionId: string, childId: string) {
@@ -239,6 +238,60 @@ test("a vaga segue a ordem de chegada e a capacidade da turma", async () => {
   expect(second.classroomId).toBe(six);
 });
 
+test("uma turma só de 5 anos recebe quem tem 5 e recusa quem tem 4, sem usar a faixa antiga", async () => {
+  const editionId = randomUUID();
+  const otherEditionId = randomUUID();
+  const cinco = randomUUID();
+  const rooms = [
+    room({ id: cinco, editionId, ageGroup: "rotulo", name: "5 anos", minAge: 5, maxAge: 5 }),
+    room({ id: randomUUID(), editionId: otherEditionId, ageGroup: "4", name: "4 anos", minAge: 4, maxAge: 4 }),
+  ];
+  const dentro = row({ editionId, childId: randomUUID(), classroomId: null, birthDate: new Date("2022-01-16T00:00:00.000Z") });
+  await confirm([dentro], rooms, editionId, dentro.childId);
+  expect(dentro.status).toBe("CONFIRMED");
+  expect(dentro.classroomId).toBe(cinco);
+
+  const fora = row({ editionId, childId: randomUUID(), classroomId: null, birthDate: new Date("2023-01-16T00:00:00.000Z") });
+  const rejeitada = await rejection([fora], rooms, editionId, fora.childId);
+  expect(rejeitada.error).toMatchObject({ statusCode: 409, message: "Não há turma correspondente a esta idade nesta edição. Configure a turma antes de confirmar a matrícula." });
+  expect(fora.status).toBe("WAITLISTED");
+  expect(fora.classroomId).toBeNull();
+});
+
+test("faixas diferentes por edição e turmas sobrepostas não escolhem nem movem uma matrícula já vinculada", async () => {
+  const primeira = randomUUID();
+  const segunda = randomUUID();
+  const cinco = randomUUID();
+  const grupo = randomUUID();
+  const seisSete = randomUUID();
+  const rooms = [
+    room({ id: cinco, editionId: primeira, ageGroup: "5", name: "5 anos", minAge: 5, maxAge: 5 }),
+    room({ id: grupo, editionId: primeira, ageGroup: "grupo", name: "Grupo", minAge: 5, maxAge: 6 }),
+    room({ id: seisSete, editionId: segunda, ageGroup: "6-7", name: "6 e 7 anos", minAge: 6, maxAge: 7 }),
+  ];
+  const sobreposta = row({ editionId: primeira, childId: randomUUID(), classroomId: null, birthDate: new Date("2022-01-16T00:00:00.000Z") });
+  const conflito = await rejection([sobreposta], rooms, primeira, sobreposta.childId);
+  expect((conflito.error as HttpError).message).toMatch(/Há mais de uma turma compatível com 5 anos/);
+  expect(sobreposta.classroomId).toBeNull();
+  expect(sobreposta.status).toBe("WAITLISTED");
+
+  const vinculada = row({ editionId: primeira, childId: randomUUID(), classroomId: cinco, birthDate: new Date("2022-01-16T00:00:00.000Z") });
+  await confirm([vinculada], rooms, primeira, vinculada.childId);
+  expect(vinculada.status).toBe("CONFIRMED");
+  expect(vinculada.classroomId).toBe(cinco);
+
+  const quatroAnos = row({ editionId: primeira, childId: randomUUID(), classroomId: cinco, birthDate: new Date("2023-01-16T00:00:00.000Z") });
+  const mantida = await rejection([quatroAnos], rooms, primeira, quatroAnos.childId);
+  expect((mantida.error as HttpError).message).toMatch(/não corresponde à idade/);
+  expect(quatroAnos.status).toBe("WAITLISTED");
+  expect(quatroAnos.classroomId).toBe(cinco);
+
+  const sete = row({ editionId: segunda, childId: randomUUID(), classroomId: null, birthDate: new Date("2020-01-16T00:00:00.000Z") });
+  await confirm([sete], rooms, segunda, sete.childId);
+  expect(sete.classroomId).toBe(seisSete);
+  expect(sete.status).toBe("CONFIRMED");
+});
+
 test("confirmação não alcança matrícula de outra edição, edição encerrada ou situação diferente", async () => {
   const editionId = randomUUID();
   const otherEditionId = randomUUID();
@@ -270,9 +323,11 @@ function httpFixture(role = "COORDINATION", editionStatus = "ACTIVE", mustChange
     id: editionId, status: editionStatus, name: "Edição", year: 2027,
     startDate: reference, endDate: reference, ageReferenceDate: reference,
   };
+  const acesso = acessoDeTeste(role, editionId, edition);
   const db = {
     session: { findUnique: vi.fn().mockResolvedValue({ expiresAt: new Date(Date.now() + 60000),
       user: { id: "user", username: "coord", active: true, mustChangePassword, volunteerId: "volunteer", volunteer: { fullName: "Coordenação" } } }) },
+    ...acesso,
     editionAssignment: { findFirst: vi.fn().mockImplementation(async ({ where }) =>
       where.editionId === editionId ? { role, teamId: null, classroomId: role === "CLASS_COORDINATOR" ? "room" : null, edition } : null) },
     enrollment: { findUnique },

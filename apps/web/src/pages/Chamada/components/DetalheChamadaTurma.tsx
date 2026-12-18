@@ -3,11 +3,12 @@ import { ArrowLeft } from "lucide-react";
 import type { ChamadaTurma, StatusPresenca } from "../chamada.types";
 import { CartaoChamadaTurma } from "./CartaoChamadaTurma";
 
-export function DetalheChamadaTurma({ chamada, rotuloVoltar, aoFechar, podeRegistrar, podeReabrir, aoMarcar, aoEncerrar, aoReabrir }: {
+export function DetalheChamadaTurma({ chamada, rotuloVoltar, aoFechar, podeRegistrar, podeEncerrar, podeReabrir, aoMarcar, aoEncerrar, aoReabrir }: {
   chamada: ChamadaTurma;
   rotuloVoltar: string;
   aoFechar: () => void;
   podeRegistrar: boolean;
+  podeEncerrar: boolean;
   podeReabrir: boolean;
   aoMarcar: (enrollmentId: string, status: Exclude<StatusPresenca, null>) => Promise<void>;
   aoEncerrar: () => Promise<void>;
@@ -33,6 +34,7 @@ export function DetalheChamadaTurma({ chamada, rotuloVoltar, aoFechar, podeRegis
       <CartaoChamadaTurma
         chamada={chamada}
         podeRegistrar={podeRegistrar}
+        podeEncerrar={podeEncerrar}
         podeReabrir={podeReabrir}
         aoMarcar={aoMarcar}
         aoEncerrar={aoEncerrar}

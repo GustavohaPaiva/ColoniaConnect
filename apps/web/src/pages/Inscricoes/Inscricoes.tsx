@@ -6,6 +6,7 @@ import { Vazio } from "@/components/ui/Vazio";
 import { useRecurso } from "@/hooks/useRecurso";
 import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
+import { permite } from "@/lib/permissoes";
 import type { PropriedadesPagina } from "@/types/pagina";
 import { CartaoApresentacaoTurmas } from "./components/CartaoApresentacaoTurmas";
 import { CartaoTurma } from "./components/CartaoTurma";
@@ -34,7 +35,7 @@ function ListaInscricoes({ edicao, edicoes = [], aoEscolherEdicao, aoAbrirTurma 
   const inscricoes = useRecurso(() => listarInscricoes(edicao.id), [edicao.id]);
   const [erro, setErro] = useState("");
   const [aviso, setAviso] = useState("");
-  const podeGerir = edicao.role === "COORDINATION" && !edicao.readOnly;
+  const podeGerir = permite(edicao, "enrollments:manage") && !edicao.readOnly;
   const salas = turmas.dados ?? [];
   const lista = inscricoes.dados?.items ?? [];
   const carregando = turmas.carregando || inscricoes.carregando;
@@ -54,8 +55,8 @@ function ListaInscricoes({ edicao, edicoes = [], aoEscolherEdicao, aoAbrirTurma 
 
   return (
     <div className="grid gap-4">
-      <CartaoApresentacaoTurmas total={salas.length} carregando={turmas.carregando && turmas.dados === null} restrita={edicao.role !== "COORDINATION"} />
-      {edicao.role === "CLASS_COORDINATOR" ? <Aviso>Você vê apenas a sua turma. A reserva e a confirmação de vagas ficam com a coordenação geral.</Aviso> : null}
+      <CartaoApresentacaoTurmas total={salas.length} carregando={turmas.carregando && turmas.dados === null} restrita={!permite(edicao, "enrollments:manage")} />
+      {!permite(edicao, "enrollments:manage") ? <Aviso>Você vê as turmas da sua abrangência. A reserva e a confirmação de vagas ficam com quem recebeu essa permissão.</Aviso> : null}
       <FiltrosTurmas edicao={edicao} edicoes={edicoes} aoEscolherEdicao={aoEscolherEdicao} />
       {erro ? <Alerta>{erro}</Alerta> : null}
       {aviso ? <Aviso>{aviso}</Aviso> : null}

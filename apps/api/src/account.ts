@@ -43,12 +43,12 @@ try {
         const viewer = me.json();
         if (viewer.mustChangePassword) {
           if (viewer.editions.length !== 0) throw new Error("PASSWORD_GATE_FAILED");
-          const assignment = await db.editionAssignment.findFirstOrThrow({
+          const acesso = await db.editionAccess.findFirstOrThrow({
             where: { volunteerId, active: true, edition: { status: "ACTIVE" } },
             select: { editionId: true },
           });
           const panel = await app.inject({ method: "GET",
-          url: `/api/v1/editions/${assignment.editionId}/classrooms`, headers: { cookie } });
+          url: `/api/v1/editions/${acesso.editionId}/classrooms`, headers: { cookie } });
           if (panel.statusCode !== 403) throw new Error("PASSWORD_GATE_FAILED");
         } else if (!viewer.editions.length) throw new Error("PROFILE_FAILED");
         console.log(viewer.mustChangePassword

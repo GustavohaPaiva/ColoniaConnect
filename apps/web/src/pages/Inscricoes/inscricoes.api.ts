@@ -3,7 +3,7 @@ import { requisitar } from "@/services/api";
 import type { DetalheTurma, TurmaInscricao } from "./inscricoes.types";
 
 export function listarTurmasInscricao(edicaoId: string) {
-  return requisitar<TurmaInscricao[]>(`/editions/${edicaoId}/classrooms`);
+  return requisitar<TurmaInscricao[]>(`/editions/${edicaoId}/classrooms?status=all`);
 }
 
 export function obterTurma(edicaoId: string, turmaId: string) {

@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .tmp-pg/
+.tmp-*-test/
 .env
 .env.*
 !.env.example

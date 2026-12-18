@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createApp } from "./app.js";
+import { montarEstruturaDeTeste } from "./estrutura-teste.js";
+import { concederAcessoDePapel, gravarConcessoesDoPapel } from "./concessoes.js";
 import { connectDatabase } from "./db.js";
 import { hashPassword } from "./security.js";
 
@@ -17,7 +19,7 @@ function keysOf(value: unknown, found = new Set<string>()) {
 
 integration("operational rules hold across roles, capacity and closures", async () => {
   const db = connectDatabase(process.env.TEST_DATABASE_URL);
-  const app = await createApp(db, origin, { authMax: 200 });
+  const app = await createApp(db, origin, { authMax: 200, now: () => new Date("2027-01-16T15:00:00.000Z") });
   const suffix = randomUUID().slice(0, 8);
   const password = `senha-local-${suffix}-ok`;
   const passwordHash = await hashPassword(password);
@@ -48,7 +50,7 @@ integration("operational rules hold across roles, capacity and closures", async 
     ]);
     const coord = await login(coordination.username);
     await db.editionAssignment.create({ data: { editionId: edition.id, volunteerId: coordination.volunteerId, role: "COORDINATION" } });
-    expect((await post(`editions/${edition.id}/structure`, {}, coord)).statusCode).toBe(204);
+    await montarEstruturaDeTeste(db, edition.id);
     const rooms = await db.classroom.findMany({ where: { editionId: edition.id } });
     const room = (ageGroup: string) => rooms.find((item) => item.ageGroup === ageGroup)!;
     const six = room("6");
@@ -59,9 +61,22 @@ integration("operational rules hold across roles, capacity and closures", async 
       { editionId: edition.id, volunteerId: roomSix.volunteerId, role: "CLASS_COORDINATOR", classroomId: six.id },
       { editionId: edition.id, volunteerId: roomEight.volunteerId, role: "CLASS_COORDINATOR", classroomId: eight.id },
       { editionId: edition.id, volunteerId: kitchen.volunteerId, role: "KITCHEN", teamId: (await db.team.findFirstOrThrow({ where: { editionId: edition.id, name: "Cozinha" } })).id },
-      { editionId: edition.id, volunteerId: finance.volunteerId, role: "FINANCE", teamId: (await db.team.findFirstOrThrow({ where: { editionId: edition.id, name: "Financeiro" } })).id },
+      { editionId: edition.id, volunteerId: finance.volunteerId, role: "FINANCE" },
       { editionId: edition.id, volunteerId: purchasing.volunteerId, role: "PURCHASING", teamId: (await db.team.findFirstOrThrow({ where: { editionId: edition.id, name: "Compras" } })).id },
     ] });
+    const cozinhaId = (await db.team.findFirstOrThrow({ where: { editionId: edition.id, name: "Cozinha" } })).id;
+    const comprasId = (await db.team.findFirstOrThrow({ where: { editionId: edition.id, name: "Compras" } })).id;
+    await concederAcessoDePapel(db, edition.id, coordination.volunteerId, "COORDINATION");
+    await concederAcessoDePapel(db, edition.id, roomSix.volunteerId, "CLASS_COORDINATOR", { classroomId: six.id });
+    await concederAcessoDePapel(db, edition.id, roomEight.volunteerId, "CLASS_COORDINATOR", { classroomId: eight.id });
+    await concederAcessoDePapel(db, edition.id, kitchen.volunteerId, "KITCHEN", { teamId: cozinhaId });
+    await concederAcessoDePapel(db, edition.id, finance.volunteerId, "FINANCE");
+    await concederAcessoDePapel(db, edition.id, purchasing.volunteerId, "PURCHASING", { teamId: comprasId });
+    await gravarConcessoesDoPapel(db, edition.id, roomSix.volunteerId, "CLASS_COORDINATOR");
+    await gravarConcessoesDoPapel(db, edition.id, roomEight.volunteerId, "CLASS_COORDINATOR");
+    await gravarConcessoesDoPapel(db, edition.id, kitchen.volunteerId, "KITCHEN");
+    await gravarConcessoesDoPapel(db, edition.id, finance.volunteerId, "FINANCE");
+    await gravarConcessoesDoPapel(db, edition.id, purchasing.volunteerId, "PURCHASING");
     const leadSix = await login(roomSix.username);
     const leadEight = await login(roomEight.username);
     const kitchenSession = await login(kitchen.username);
@@ -71,8 +86,8 @@ integration("operational rules hold across roles, capacity and closures", async 
     async function enroll(cookie: string, fullName: string, birthDate: string, guardianName = "Maria Souza Silva") {
       return post(`editions/${edition.id}/children`, { fullName, birthDate, guardian: { fullName: guardianName, relationship: "mãe", phone: "11987654321" } }, cookie);
     }
-    expect((await enroll(coord, "Criança Nova Demais", "2023-01-17")).json().message).toMatch(/menos de 4/);
-    expect((await enroll(coord, "Adolescente Colaborador", "2011-01-16")).json().message).toMatch(/colaborador/);
+    expect((await enroll(coord, "Criança Nova Demais", "2023-01-17")).json().message).toMatch(/Não há turma para 3 anos/);
+    expect((await enroll(coord, "Adolescente Colaborador", "2011-01-16")).json().message).toMatch(/Não há turma para 16 anos/);
     const turnedTwelve = await enroll(coord, "Pedro Henrique Lima", "2014-12-01");
     expect(turnedTwelve.statusCode).toBe(201);
     expect((await db.enrollment.findFirstOrThrow({ where: { childId: turnedTwelve.json().childId }, include: { classroom: true } })).classroom?.id).toBe(twelve.id);
@@ -160,6 +175,7 @@ integration("operational rules hold across roles, capacity and closures", async 
     const monitor = await db.volunteer.create({ data: { fullName: "Monitor da Cozinha" } });
     const kitchenTeam = await db.team.findFirstOrThrow({ where: { editionId: edition.id, name: "Cozinha" } });
     await db.editionAssignment.create({ data: { editionId: edition.id, volunteerId: monitor.id, role: "MONITOR", teamId: kitchenTeam.id } });
+    await gravarConcessoesDoPapel(db, edition.id, monitor.id, "MONITOR");
     expect((await put(`editions/${edition.id}/staff`, { date: day, marks: [{ volunteerId: monitor.id, status: "PRESENT" }, { volunteerId: monitor.id, status: "PRESENT" }] }, kitchenSession)).statusCode).toBe(204);
     expect(await db.staffAttendance.count({ where: { editionId: edition.id, volunteerId: monitor.id, status: "PRESENT" } })).toBe(1);
 
@@ -187,13 +203,23 @@ integration("operational rules hold across roles, capacity and closures", async 
     expect(equipeSala.json().people.some((pessoa: { name: string }) => pessoa.name === "Coordenador Seis")).toBe(true);
     expect(equipeSala.json().people.some((pessoa: { volunteerId: string }) => pessoa.volunteerId === monitor.id)).toBe(false);
     const equipeFinanceiro = await get(`editions/${edition.id}/staff?date=${day}`, financeSession);
-    expect(equipeFinanceiro.json().people.every((pessoa: { team: string | null }) => pessoa.team === "Financeiro")).toBe(true);
+    expect(equipeFinanceiro.statusCode).toBe(200);
+    expect(equipeFinanceiro.json().people).toEqual([]);
+    const lancamento = await post(`editions/${edition.id}/ledger`, {
+      direction: "IN", amount: "10.00", description: "Apoio da edição", occurredOn: day, category: "doacao",
+    }, financeSession);
+    expect(lancamento.statusCode).toBe(201);
+    expect((await post(`editions/${edition.id}/ledger`, {
+      direction: "IN", amount: "1.00", description: "Previsão", occurredOn: "2027-01-17", category: "doacao",
+    }, financeSession)).statusCode).toBe(400);
     expect((await put(`editions/${edition.id}/staff`, { date: day, marks: [{ volunteerId: monitor.id, status: "ABSENT" }] }, leadSix)).statusCode).toBe(403);
     expect((await put(`editions/${edition.id}/staff`, { date: day, marks: [{ volunteerId: roomSix.volunteerId, status: "PRESENT" }] }, kitchenSession)).statusCode).toBe(403);
     expect((await get(`editions/${edition.id}/staff?date=${day}`, coord)).json().people.some((pessoa: { volunteerId: string }) => pessoa.volunteerId === monitor.id)).toBe(true);
 
     const semSala = await user("sem-sala", "Coordenador Sem Sala");
     await db.editionAssignment.create({ data: { editionId: edition.id, volunteerId: semSala.volunteerId, role: "CLASS_COORDINATOR" } });
+    await concederAcessoDePapel(db, edition.id, semSala.volunteerId, "CLASS_COORDINATOR");
+    await gravarConcessoesDoPapel(db, edition.id, semSala.volunteerId, "CLASS_COORDINATOR");
     const sessaoSemSala = await login(semSala.username);
     const chamadaSolta = await get(`editions/${edition.id}/calls?date=${day}`, sessaoSemSala);
     expect(chamadaSolta.statusCode).toBe(200);
@@ -204,6 +230,8 @@ integration("operational rules hold across roles, capacity and closures", async 
     expect((await get(`editions/${edition.id}/reports/attendance?format=csv&date=${day}`, sessaoSemSala)).statusCode).toBe(403);
     const semEquipe = await user("sem-equipe", "Cozinha Sem Equipe");
     await db.editionAssignment.create({ data: { editionId: edition.id, volunteerId: semEquipe.volunteerId, role: "KITCHEN" } });
+    await concederAcessoDePapel(db, edition.id, semEquipe.volunteerId, "KITCHEN");
+    await gravarConcessoesDoPapel(db, edition.id, semEquipe.volunteerId, "KITCHEN");
     const sessaoSemEquipe = await login(semEquipe.username);
     expect((await get(`editions/${edition.id}/staff?date=${day}`, sessaoSemEquipe)).json().people).toEqual([]);
     expect((await put(`editions/${edition.id}/staff`, { date: day, marks: [{ volunteerId: monitor.id, status: "ABSENT" }] }, sessaoSemEquipe)).statusCode).toBe(403);
@@ -299,6 +327,7 @@ integration("operational rules hold across roles, capacity and closures", async 
     expect((await get(`editions/${edition.id}/activities?date=${day}`, financeSession)).json().activities[0]).toMatchObject({ title: "Chegada alterada", startTime: "08:15", endTime: "09:00", notes: "Nova recepção" });
     const elsewhere = await db.edition.create({ data: { name: `Outra ${suffix}`, year: 2026, status: "ACTIVE", startDate: new Date("2026-01-10"), endDate: new Date("2026-01-20"), ageReferenceDate: new Date("2026-01-10") } });
     await db.editionAssignment.create({ data: { editionId: elsewhere.id, volunteerId: coordination.volunteerId, role: "COORDINATION" } });
+    await concederAcessoDePapel(db, elsewhere.id, coordination.volunteerId, "COORDINATION");
     expect((await patch(`editions/${elsewhere.id}/activities/${created.json().id}`, { title: "Não vaza", date: "2026-01-10", startTime: "08:00", endTime: "09:00" }, coord)).statusCode).toBe(404);
     expect((await get(`editions/${elsewhere.id}/activities?date=2026-01-10`, coord)).json().activities).toEqual([]);
     expect((await remove(`editions/${elsewhere.id}/activities/${created.json().id}`, coord)).statusCode).toBe(404);
@@ -331,15 +360,17 @@ integration("operational rules hold across roles, capacity and closures", async 
     expect(await db.ledgerEntry.count({ where: { editionId: edition.id, category: "compra" } })).toBe(1);
     expect((await post(`editions/${edition.id}/ledger/${purchase.json().ledgerEntryId}/reverse`, {}, purchasingSession)).statusCode).toBe(403);
     expect((await post(`editions/${edition.id}/ledger/${purchase.json().ledgerEntryId}/reverse`, {}, financeSession)).statusCode).toBe(201);
-    expect(await db.ledgerEntry.count({ where: { editionId: edition.id } })).toBe(2);
-    expect((await get(`editions/${edition.id}/ledger`, financeSession)).json().balance).toBe("0.00");
+    expect(await db.ledgerEntry.count({ where: { editionId: edition.id } })).toBe(3);
+    expect((await get(`editions/${edition.id}/ledger`, financeSession)).json().balance).toBe("10.00");
     expect((await post(`editions/${edition.id}/ledger/${purchase.json().ledgerEntryId}/reverse`, {}, financeSession)).statusCode).toBe(409);
 
-    expect((await post(`editions/${edition.id}/close`, { justification: "Encerramento de teste com pendências conhecidas." }, coord)).statusCode).toBe(200);
-    expect((await post(`editions/${edition.id}/activities`, { title: "Depois do fim", date: day, startTime: "08:00", wholeEdition: true }, coord)).statusCode).toBe(409);
-    expect((await enroll(coord, "Depois do Fim", "2021-01-16")).statusCode).toBe(409);
-    expect((await get(`editions/${edition.id}/children`, coord)).statusCode).toBe(200);
-    expect((await post(`editions/${edition.id}/close`, { justification: "Tentar reabrir não é permitido aqui." }, coord)).statusCode).toBe(409);
+    expect((await post(`editions/${edition.id}/close`, { confirmation: "encerrar" }, coord)).statusCode).toBe(400);
+    expect((await db.edition.findUniqueOrThrow({ where: { id: edition.id } })).status).toBe("ACTIVE");
+    expect((await post(`editions/${edition.id}/close`, { confirmation: "ENCERRAR" }, coord)).statusCode).toBe(200);
+    expect((await post(`editions/${edition.id}/activities`, { title: "Depois do fim", date: day, startTime: "08:00", endTime: "09:00", wholeEdition: true }, coord)).statusCode).toBe(403);
+    expect((await enroll(coord, "Depois do Fim", "2021-01-16")).statusCode).toBe(403);
+    expect((await get(`editions/${edition.id}/children`, coord)).statusCode).toBe(403);
+    expect((await post(`editions/${edition.id}/close`, { confirmation: "ENCERRAR" }, coord)).statusCode).toBe(403);
   } finally {
     await app.close();
     await db.$disconnect();

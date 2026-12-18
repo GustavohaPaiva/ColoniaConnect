@@ -1,5 +1,3 @@
-import { CLASSROOM_BANDS } from "@colonia/shared";
-
 export const LIMITE_PAGINA = 25;
 
 export const rotulosSituacao = {
@@ -32,7 +30,15 @@ export const rotulosHistorico = {
   first: "Primeira participação",
 } as const;
 
-export const rotulosFaixa = CLASSROOM_BANDS.map((faixa) => ({ valor: faixa.ageGroup, rotulo: faixa.name, minAge: faixa.minAge, maxAge: faixa.maxAge }));
+export function faixasDasTurmas(turmas: Array<{ ageGroup: string; name: string; minAge: number | null; maxAge: number | null }>) {
+  const grupos = new Map<string, { valor: string; rotulo: string }>();
+  for (const turma of turmas) {
+    if (turma.minAge == null || turma.maxAge == null) continue;
+    const atual = grupos.get(turma.ageGroup);
+    grupos.set(turma.ageGroup, { valor: turma.ageGroup, rotulo: atual ? `${atual.rotulo}, ${turma.name}` : turma.name });
+  }
+  return [...grupos.values()];
+}
 
 export const rotulosEscopo = {
   DIETARY: "Restrição alimentar",

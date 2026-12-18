@@ -1,5 +1,5 @@
 import {
-  CLASSROOM_BANDS, ageOn, birthRangeForAges, childRegistryQuerySchema, isoDate, isoDateSchema,
+  ageOn, birthRangeForAges, childRegistryQuerySchema, isoDate, isoDateSchema,
   type ChildRegistryItem, type ChildRegistryPage, type ChildRegistryQuery,
 } from "@colonia/shared";
 import { z } from "zod";
@@ -73,20 +73,37 @@ function encodeCursor(sort: Sort, row: RegistryRow) {
   return Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
 }
 
-function ageBounds(referenceDate: string, query: ChildRegistryQuery) {
-  let minAge = query.ageMin ?? null;
-  let maxAge = query.ageMax ?? null;
-  if (query.ageGroup) {
-    const band = CLASSROOM_BANDS.find((item) => item.ageGroup === query.ageGroup);
-    if (!band) throw new HttpError(400, "Confira os dados informados.");
-    minAge = minAge == null ? band.minAge : Math.max(minAge, band.minAge);
-    maxAge = maxAge == null ? band.maxAge : Math.min(maxAge, band.maxAge);
+type AgeWindow = { from: string | null; to: string | null };
+type AgeSpan = { minAge: number; maxAge: number };
+
+function ageBounds(referenceDate: string, query: ChildRegistryQuery, groupSpans?: AgeSpan[] | null): AgeWindow[] | null | undefined {
+  if (groupSpans === null) return null;
+  if (groupSpans) {
+    const windows = groupSpans.flatMap((span) => {
+      const minAge = query.ageMin == null ? span.minAge : Math.max(query.ageMin, span.minAge);
+      const maxAge = query.ageMax == null ? span.maxAge : Math.min(query.ageMax, span.maxAge);
+      if (minAge > maxAge) return [];
+      return [birthRangeForAges(referenceDate, minAge, maxAge)];
+    });
+    return windows.length ? windows : null;
   }
+  const minAge = query.ageMin ?? null;
+  const maxAge = query.ageMax ?? null;
   if (minAge != null && maxAge != null && minAge > maxAge) return null;
   if (minAge == null && maxAge == null) return undefined;
-  if (minAge != null && maxAge != null) return birthRangeForAges(referenceDate, minAge, maxAge);
-  if (minAge != null) return { from: null, to: birthRangeForAges(referenceDate, minAge, minAge).to };
-  return { from: birthRangeForAges(referenceDate, maxAge!, maxAge!).from, to: null };
+  if (minAge != null && maxAge != null) return [birthRangeForAges(referenceDate, minAge, maxAge)];
+  if (minAge != null) return [{ from: null, to: birthRangeForAges(referenceDate, minAge, minAge).to }];
+  return [{ from: birthRangeForAges(referenceDate, maxAge!, maxAge!).from, to: null }];
+}
+
+async function spansDaFaixa(db: PrismaClient, editionId: string, ageGroup: string | undefined) {
+  if (!ageGroup) return undefined;
+  const rooms = await db.classroom.findMany({
+    where: { editionId, ageGroup },
+    select: { minAge: true, maxAge: true },
+  });
+  const spans = rooms.flatMap((room) => room.minAge == null || room.maxAge == null ? [] : [{ minAge: room.minAge, maxAge: room.maxAge }]);
+  return spans.length ? spans : null;
 }
 
 function confirmedInAnotherEdition(editionId: string) {
@@ -98,16 +115,21 @@ function confirmedInAnotherEdition(editionId: string) {
   )`;
 }
 
-function filtersFor(editionId: string, referenceDate: string, query: ChildRegistryQuery) {
-  const bounds = ageBounds(referenceDate, query);
+function filtersFor(editionId: string, query: ChildRegistryQuery, bounds: AgeWindow[] | null | undefined) {
   if (bounds === null) return null;
   const parts: Prisma.Sql[] = [];
   if (query.q) parts.push(Prisma.sql`strpos(lower(regexp_replace(btrim(c.full_name), '\\s+', ' ', 'g')), lower(${query.q})) > 0`);
   if (query.status === "NONE") parts.push(Prisma.sql`e.id IS NULL`);
   else if (query.status) parts.push(Prisma.sql`e.status::text = ${query.status}`);
   if (query.classroomId) parts.push(Prisma.sql`e.classroom_id = ${query.classroomId}::uuid`);
-  if (bounds?.from) parts.push(Prisma.sql`c.birth_date >= ${bounds.from}::date`);
-  if (bounds?.to) parts.push(Prisma.sql`c.birth_date <= ${bounds.to}::date`);
+  if (bounds?.length) {
+    const janelas = bounds.map((janela) => {
+      if (janela.from && janela.to) return Prisma.sql`(c.birth_date >= ${janela.from}::date AND c.birth_date <= ${janela.to}::date)`;
+      if (janela.from) return Prisma.sql`c.birth_date >= ${janela.from}::date`;
+      return Prisma.sql`c.birth_date <= ${janela.to}::date`;
+    });
+    parts.push(janelas.length === 1 ? janelas[0]! : Prisma.sql`(${Prisma.join(janelas, " OR ")})`);
+  }
   if (query.history === "prior") parts.push(confirmedInAnotherEdition(editionId));
   if (query.history === "first") parts.push(Prisma.sql`NOT (${confirmedInAnotherEdition(editionId)})`);
   return parts.length ? Prisma.join(parts, " AND ") : Prisma.sql`TRUE`;
@@ -203,14 +225,13 @@ export async function listChildRegistry(db: PrismaClient, editionId: string, ref
   if (parsed.classroomId && !await db.classroom.findFirst({ where: { id: parsed.classroomId, editionId }, select: { id: true } })) {
     throw new HttpError(400, "A turma não pertence a esta edição.");
   }
-  const counted = filtersFor(editionId, referenceDate, parsed);
-  const listed = filtersFor(editionId, referenceDate, parsed);
-  if (!counted || !listed) return emptyPage;
-  const totals = await db.$queryRaw<Array<{ total: number }>>(Prisma.sql`SELECT count(*)::int AS total FROM (${visible(editionId, counted)}) visible`);
+  const filters = filtersFor(editionId, parsed, ageBounds(referenceDate, parsed, await spansDaFaixa(db, editionId, parsed.ageGroup)));
+  if (!filters) return emptyPage;
+  const totals = await db.$queryRaw<Array<{ total: number }>>(Prisma.sql`SELECT count(*)::int AS total FROM (${visible(editionId, filters)}) visible`);
   const rows = await db.$queryRaw<RegistryRow[]>(Prisma.sql`
     SELECT id, full_name, birth_date, name_key, enrollment_id, enrollment_status, enrollment_registered_at,
       classroom_id, classroom_name, first_registered_at, registered_key, has_prior_confirmed, has_prior_enrollment
-    FROM (${visible(editionId, listed)}) visible
+    FROM (${visible(editionId, filters)}) visible
     WHERE ${keyset(parsed.sort, cursor)}
     ORDER BY ${orderBy(parsed.sort)}
     LIMIT ${parsed.limit + 1}

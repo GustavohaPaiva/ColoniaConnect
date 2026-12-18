@@ -77,7 +77,7 @@ Tailwind diretamente no `className` do `.tsx` é o padrão obrigatório do Colô
 ## Banco
 
 - Crianças, responsáveis, voluntários e contas são permanentes. Edições delimitam equipes, atribuições, turmas e matrículas.
-- Cada voluntário tem até um papel por edição nesta versão. Um voluntário pode exercer papéis diferentes em edições distintas.
+- Cada voluntário tem até um papel por edição nesta versão. Um voluntário pode exercer papéis diferentes em edições distintas. O papel identifica a função e o vínculo. O acesso aos módulos fica nas concessões da edição, em `edition_permissions`, com as turmas e equipes nas tabelas ligadas. A coordenação geral recebe o catálogo por cálculo e não grava essas linhas.
 - As chaves compostas impedem vincular uma matrícula ou atribuição a uma turma de outra edição. O mesmo vale para a equipe da atribuição.
 - Uma matrícula por criança e edição. A lista de espera usa o estado `WAITLISTED` e ordenação por `registered_at, id`. A política de promoção automática fica para a especificação do módulo.
 - A turma comporta de 1 a 20 matrículas. A confirmação pela API bloqueia a linha da turma durante a transação, conta as vagas e registra a auditoria antes de confirmar. Toda futura operação que confirme ou transfira matrículas ou reduza a capacidade deve seguir o mesmo protocolo de bloqueio e validação.
@@ -90,7 +90,7 @@ Mantenha `colonia` fora dos schemas expostos pela Data API. A migração revoga 
 
 Em um ambiente Supabase autorizado, use TLS com verificação do certificado e uma conexão direta se a rede suportar, ou o pooler em modo sessão. Separe a identidade de migração, que pode criar objetos, da identidade de execução, com permissões estritas. O pool da API usa até cinco conexões por processo. Consulte o [guia Prisma no Supabase](https://supabase.com/docs/guides/database/prisma) para as opções de conexão.
 
-A conta de execução precisa de `USAGE` no schema, leitura das tabelas usadas pelas rotas, escrita em sessões, atualização do hash e do indicador de troca em usuários, atualização de turma e estado em matrículas e inserção na auditoria. As operações `FOR UPDATE` exigem também permissão de atualização em pelo menos uma coluna de cada tabela bloqueada. A rotina administrativa precisa de permissões próprias para criar ou recuperar contas. Configure e valide os privilégios antes de liberar o ambiente.
+A conta de execução precisa de `USAGE` no schema, leitura das tabelas usadas pelas rotas, escrita em sessões, atualização do hash e do indicador de troca em usuários, atualização de turma e estado em matrículas, inserção na auditoria e uso de `edition_permissions`, `edition_permission_classrooms`, `edition_permission_teams`, `edition_access`, `participations` e da coluna `audit_logs.details`. Também precisa ler e atualizar `users.general_coordination` e as colunas de encerramento da edição. As operações `FOR UPDATE` exigem também permissão de atualização em pelo menos uma coluna de cada tabela bloqueada. No banco remoto conferido em 18/12/2026, a conta de execução é a dona das tabelas e `anon` e `authenticated` não leem o schema. A rotina administrativa precisa de permissões próprias para criar ou recuperar contas. Configure e valide os privilégios antes de liberar outro ambiente.
 
 ## Sessões e operação
 

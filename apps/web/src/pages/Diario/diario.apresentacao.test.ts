@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { legacyGrants } from "@colonia/shared";
 import {
   alternarRelato,
   classesAcoesRelato,
@@ -30,21 +31,21 @@ function relato(parcial: Partial<RelatoResumo> = {}): RelatoResumo {
   };
 }
 
-test("only coordination and the class coordinator see the diary", () => {
-  expect(podeVerDiario("COORDINATION")).toBe(true);
-  expect(podeVerDiario("CLASS_COORDINATOR")).toBe(true);
+test("somente quem pode visualizar o diário o vê, e o registro segue a permissão de cadastrar", () => {
+  expect(podeVerDiario(legacyGrants("COORDINATION"))).toBe(true);
+  expect(podeVerDiario(legacyGrants("CLASS_COORDINATOR"))).toBe(true);
   for (const papel of ["KITCHEN", "FINANCE", "PURCHASING", "RECREATION", "MONITOR", "REGISTRATION"]) {
-    expect(podeVerDiario(papel)).toBe(false);
-    expect(podeCriarRelato(papel, false, ["2027-01-09"], "2027-01-09")).toBe(false);
+    expect(podeVerDiario(legacyGrants(papel))).toBe(false);
+    expect(podeCriarRelato(legacyGrants(papel), false, ["2027-01-09"], "2027-01-09")).toBe(false);
   }
 });
 
-test("new entries follow the official day and a closed edition stays read only", () => {
+test("novos relatos seguem o dia oficial e a edição encerrada permanece somente leitura", () => {
   const dias = ["2027-01-09", "2027-01-10"];
-  expect(podeCriarRelato("COORDINATION", false, dias, "2027-01-09")).toBe(true);
-  expect(podeCriarRelato("CLASS_COORDINATOR", false, dias, "2027-01-11")).toBe(false);
-  expect(podeCriarRelato("COORDINATION", true, dias, "2027-01-09")).toBe(false);
-  expect(podeCriarRelato("COORDINATION", false, [], "2027-01-09")).toBe(false);
+  expect(podeCriarRelato(legacyGrants("COORDINATION"), false, dias, "2027-01-09")).toBe(true);
+  expect(podeCriarRelato(legacyGrants("CLASS_COORDINATOR"), false, dias, "2027-01-11")).toBe(false);
+  expect(podeCriarRelato(legacyGrants("COORDINATION"), true, dias, "2027-01-09")).toBe(false);
+  expect(podeCriarRelato(legacyGrants("COORDINATION"), false, [], "2027-01-09")).toBe(false);
 });
 
 test("the selected day shows only that day's entries", () => {

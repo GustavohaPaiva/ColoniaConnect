@@ -5,13 +5,18 @@ import {
 } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import type { createAccess, Scope } from "./access.js";
+import { allowsClassroom, classroomsOf } from "./alcance.js";
 import { HttpError, readInput } from "./http.js";
 
 type Access = ReturnType<typeof createAccess>;
 const editionParams = z.object({ editionId: z.uuid() });
 
-function assertPresentationWriter(scope: Scope) {
-  if (scope.role !== "COORDINATION") throw new HttpError(403, "Acesso indisponível.");
+function assertPresentationScope(scope: Scope, permission: "presentations:create" | "presentations:edit" | "presentations:delete", classroomId: string | null) {
+  if (classroomId) {
+    if (!allowsClassroom(scope, permission, classroomId)) throw new HttpError(403, "Acesso indisponível.");
+    return;
+  }
+  if (classroomsOf(scope, permission) !== "all") throw new HttpError(403, "Acesso indisponível.");
 }
 
 async function assertEditionDate(db: PrismaClient, editionId: string, date: string, edition: { startDate: Date; endDate: Date }) {
@@ -24,10 +29,11 @@ async function assertEditionDate(db: PrismaClient, editionId: string, date: stri
   if (date < isoDate(edition.startDate) || date > isoDate(edition.endDate)) throw new HttpError(400, "A data precisa estar dentro do período da edição.");
 }
 
-async function assertClassroom(db: PrismaClient, editionId: string, classroomId: string | null) {
+async function assertClassroom(db: PrismaClient, editionId: string, classroomId: string | null, exigirAtiva = false) {
   if (!classroomId) return;
-  const classroom = await db.classroom.findFirst({ where: { id: classroomId, editionId }, select: { id: true } });
+  const classroom = await db.classroom.findFirst({ where: { id: classroomId, editionId }, select: { id: true, active: true } });
   if (!classroom) throw new HttpError(400, "A turma não pertence a esta edição.");
+  if (exigirAtiva && !classroom.active) throw new HttpError(409, "Esta turma está inativa e não recebe novas atribuições.");
 }
 
 type AtribuicaoGravada = {
@@ -84,8 +90,10 @@ export function registerPresentations(app: FastifyInstance, db: PrismaClient, ac
     const { editionId } = readInput(editionParams, request.params);
     const scope = await access.requireEdition(request, reply, editionId, "presentations:read", false);
     if (!scope) return;
+    const ids = classroomsOf(scope, "presentations:read");
+    if (ids !== "all" && ids.length === 0) return { assignments: [] };
     const rows = await db.presentationAssignment.findMany({
-      where: { editionId },
+      where: { editionId, ...(ids === "all" ? {} : { classroomId: { in: [...ids] } }) },
       include: { classroom: { select: { name: true } } },
     });
     return { assignments: rows.map(publicar).sort(comparePresentationAssignments) };
@@ -93,12 +101,12 @@ export function registerPresentations(app: FastifyInstance, db: PrismaClient, ac
 
   app.post("/api/v1/editions/:editionId/presentation-assignments", async (request, reply) => {
     const { editionId } = readInput(editionParams, request.params);
-    const scope = await access.requireEdition(request, reply, editionId, "presentations:write", true);
+    const scope = await access.requireEdition(request, reply, editionId, "presentations:create", true);
     if (!scope) return;
-    assertPresentationWriter(scope);
     const input = readInput(presentationAssignmentSchema, request.body);
+    assertPresentationScope(scope, "presentations:create", input.classroomId);
     await assertEditionDate(db, editionId, input.date, scope.edition);
-    await assertClassroom(db, editionId, input.classroomId);
+    await assertClassroom(db, editionId, input.classroomId, true);
     const created = await db.$transaction(async (tx) => {
       await assertSemCopiaExata(tx as PrismaClient, editionId, input);
       return tx.presentationAssignment.create({
@@ -119,15 +127,16 @@ export function registerPresentations(app: FastifyInstance, db: PrismaClient, ac
 
   app.patch("/api/v1/editions/:editionId/presentation-assignments/:assignmentId", async (request, reply) => {
     const params = readInput(z.object({ editionId: z.uuid(), assignmentId: z.uuid() }), request.params);
-    const scope = await access.requireEdition(request, reply, params.editionId, "presentations:write", true);
+    const scope = await access.requireEdition(request, reply, params.editionId, "presentations:edit", true);
     if (!scope) return;
-    assertPresentationWriter(scope);
     const input = readInput(presentationAssignmentSchema, request.body);
-    const current = await db.presentationAssignment.findFirst({ where: { id: params.assignmentId, editionId: params.editionId }, select: { id: true, kind: true } });
+    const current = await db.presentationAssignment.findFirst({ where: { id: params.assignmentId, editionId: params.editionId }, select: { id: true, kind: true, classroomId: true } });
     if (!current) return reply.code(404).send({ message: "Atribuição não encontrada." });
+    assertPresentationScope(scope, "presentations:edit", current.classroomId);
+    assertPresentationScope(scope, "presentations:edit", input.classroomId);
     if (input.kind !== current.kind) throw new HttpError(400, "O tipo da atribuição não pode ser alterado.");
     await assertEditionDate(db, params.editionId, input.date, scope.edition);
-    await assertClassroom(db, params.editionId, input.classroomId);
+    await assertClassroom(db, params.editionId, input.classroomId, input.classroomId !== current.classroomId);
     await db.$transaction(async (tx) => {
       await assertSemCopiaExata(tx as PrismaClient, params.editionId, input, current.id);
       await tx.presentationAssignment.update({
@@ -146,11 +155,11 @@ export function registerPresentations(app: FastifyInstance, db: PrismaClient, ac
 
   app.delete("/api/v1/editions/:editionId/presentation-assignments/:assignmentId", async (request, reply) => {
     const params = readInput(z.object({ editionId: z.uuid(), assignmentId: z.uuid() }), request.params);
-    const scope = await access.requireEdition(request, reply, params.editionId, "presentations:write", true);
+    const scope = await access.requireEdition(request, reply, params.editionId, "presentations:delete", true);
     if (!scope) return;
-    assertPresentationWriter(scope);
-    const current = await db.presentationAssignment.findFirst({ where: { id: params.assignmentId, editionId: params.editionId }, select: { id: true } });
+    const current = await db.presentationAssignment.findFirst({ where: { id: params.assignmentId, editionId: params.editionId }, select: { id: true, classroomId: true } });
     if (!current) return reply.code(404).send({ message: "Atribuição não encontrada." });
+    assertPresentationScope(scope, "presentations:delete", current.classroomId);
     await db.presentationAssignment.delete({ where: { id: current.id } });
     return reply.code(204).send();
   });

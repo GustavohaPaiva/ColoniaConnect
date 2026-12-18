@@ -2,6 +2,7 @@ import { expect, test, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import { childRegistryQuerySchema } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
+import { acessoDeTeste } from "./acesso-teste.js";
 import { createApp } from "./app.js";
 
 const editionId = randomUUID();
@@ -19,24 +20,29 @@ function fixture(role = "COORDINATION", status = "ACTIVE") {
       phone: "11999999999", medications: "SEGREDO-MEDICAMENTO",
     }];
   });
+  const classrooms = vi.fn().mockResolvedValue([]);
   const findMany = vi.fn().mockResolvedValue([{
     id: "enrollment-1", status: "CONFIRMED", registeredAt: new Date("2027-01-02T00:00:00.000Z"),
     child: { id: "child-1", fullName: "Ana Clara Souza", birthDate: new Date("2019-01-16T00:00:00.000Z") },
     classroom: { id: "room", name: "8 anos" },
   }]);
   const edition = { id: editionId, status, name: "Edição", year: 2027, startDate: new Date("2027-01-16"), endDate: new Date("2027-01-31"), ageReferenceDate: new Date("2027-01-16") };
+  const acesso = acessoDeTeste(role, editionId, edition);
   const db = {
     session: { findUnique: vi.fn().mockResolvedValue({ expiresAt: new Date(Date.now() + 60000), user: { id: "user", username: "coord", active: true, mustChangePassword: false, volunteerId: "volunteer", volunteer: { fullName: "Coordenação" } } }) },
+    ...acesso,
     editionAssignment: { findFirst: vi.fn().mockImplementation(async ({ where }) => where.editionId === editionId ? { role, teamId: null, classroomId: role === "CLASS_COORDINATOR" ? "room" : null, edition } : null) },
     enrollment: { findMany, findFirst: vi.fn().mockResolvedValue(null) },
-    classroom: { findFirst: vi.fn().mockResolvedValue(null) },
+    classroom: { findFirst: vi.fn().mockResolvedValue(null), findMany: classrooms },
     $queryRaw: queryRaw,
   };
-  return { db, queryRaw, findMany, client: db as unknown as PrismaClient };
+  return { db, queryRaw, findMany, classrooms, client: db as unknown as PrismaClient };
 }
 
 test("registry query rejects empty limits, inverted ages and unknown fields", () => {
   expect(childRegistryQuerySchema.parse({})).toMatchObject({ sort: "name_asc", limit: 25 });
+  expect(childRegistryQuerySchema.parse({ ageGroup: "5" }).ageGroup).toBe("5");
+  expect(childRegistryQuerySchema.parse({ ageGroup: " 6 e 7 " }).ageGroup).toBe("6 e 7");
   expect(childRegistryQuerySchema.parse({ q: "  Ana   Clara  ", limit: "10", status: "NONE" })).toMatchObject({ q: "Ana Clara", limit: 10, status: "NONE" });
   expect(() => childRegistryQuerySchema.parse({ limit: "51" })).toThrow();
   expect(() => childRegistryQuerySchema.parse({ ageMin: "10", ageMax: "4" })).toThrow();
@@ -83,6 +89,42 @@ test("global registry is coordination-only and does not expose sensitive fields"
   } finally { await app.close(); }
 });
 
+function datasDoSql(consulta: { values?: unknown[] }): string[] {
+  const saida: string[] = [];
+  for (const valor of consulta.values ?? []) {
+    if (valor && typeof valor === "object" && "values" in valor) saida.push(...datasDoSql(valor as { values?: unknown[] }));
+    else if (typeof valor === "string") saida.push(valor);
+  }
+  return saida;
+}
+
+test("o filtro de faixa usa a idade gravada na turma da edição e não a faixa fixa", async () => {
+  const faixa = fixture();
+  faixa.classrooms.mockResolvedValue([{ minAge: 5, maxAge: 5 }]);
+  const app = await createApp(faixa.client, origin);
+  try {
+    const resposta = await app.inject({ method: "GET", url: `/api/v1/editions/${editionId}/children/registry?ageGroup=5`, headers: { cookie } });
+    expect(resposta.statusCode).toBe(200);
+    expect(faixa.classrooms).toHaveBeenCalledWith({ where: { editionId, ageGroup: "5" }, select: { minAge: true, maxAge: true } });
+    const datas = faixa.queryRaw.mock.calls.flatMap((chamada) => datasDoSql(chamada[0] as { values?: unknown[] }));
+    expect(datas).toContain("2022-01-16");
+    expect(datas).toContain("2021-01-17");
+    expect(datas).not.toContain("2023-01-16");
+  } finally { await app.close(); }
+
+  const outra = fixture();
+  outra.classrooms.mockResolvedValue([{ minAge: 5, maxAge: 5 }, { minAge: 8, maxAge: 8 }]);
+  const appOutra = await createApp(outra.client, origin);
+  try {
+    const resposta = await appOutra.inject({ method: "GET", url: `/api/v1/editions/${editionId}/children/registry?ageGroup=mista`, headers: { cookie } });
+    expect(resposta.statusCode).toBe(200);
+    const datas = outra.queryRaw.mock.calls.flatMap((chamada) => datasDoSql(chamada[0] as { values?: unknown[] }));
+    expect(datas).toContain("2022-01-16");
+    expect(datas).toContain("2019-01-16");
+    expect(datas).not.toContain("2021-01-16");
+  } finally { await appOutra.close(); }
+});
+
 test("invalid registry parameters fail before querying and closed editions stay readable", async () => {
   const active = fixture();
   const activeApp = await createApp(active.client, origin);
@@ -122,7 +164,7 @@ test("class coordinator cannot create children and the edition list keeps the oc
     const list = await blockedApp.inject({ method: "GET", url: `/api/v1/editions/${editionId}/children`, headers: { cookie } });
     expect(list.statusCode).toBe(200);
     expect(list.json()[0]).toMatchObject({ enrollmentId: "enrollment-1", status: "CONFIRMED", fullName: "Ana Clara Souza" });
-    expect(blocked.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { editionId, classroomId: "room" } }));
+    expect(blocked.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { editionId, classroomId: { in: ["room"] } } }));
     expect(JSON.stringify(list.json())).not.toContain("medication");
   } finally { await blockedApp.close(); }
 });

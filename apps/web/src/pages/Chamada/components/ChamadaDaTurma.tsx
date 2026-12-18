@@ -3,7 +3,7 @@ import type { ViewerEdition } from "@colonia/shared";
 import { EstadoConsulta } from "@/components/ui/EstadoConsulta";
 import { Vazio } from "@/components/ui/Vazio";
 import { useRecurso } from "@/hooks/useRecurso";
-import { diaPermiteRegistro, resumirChamadas } from "../chamada.apresentacao";
+import { podeEncerrarChamada, podeMarcarChamada, podeReabrirChamada, resumirChamadas } from "../chamada.apresentacao";
 import { encerrarChamada, listarChamadas, marcarChamada, reabrirChamada } from "../chamada.api";
 import { DetalheChamadaTurma } from "./DetalheChamadaTurma";
 import { GradeIndicadores } from "./GradeIndicadores";
@@ -21,7 +21,9 @@ export function ChamadaDaTurma({ edicao, turmaId, dia, definirDia }: {
   const consulta = useRecurso(() => listarChamadas(edicao.id, dia), [edicao.id, dia]);
   const chamada = consulta.dados?.calls.find((item) => item.id === turmaId) ?? null;
   const resumo = chamada ? resumirChamadas([chamada]) : null;
-  const podeRegistrar = !edicao.readOnly && diaPermiteRegistro(edicao.operatingDays, dia);
+  const podeRegistrar = podeMarcarChamada(edicao.permissions, edicao.readOnly, edicao.operatingDays, dia);
+  const podeEncerrar = podeEncerrarChamada(edicao.permissions, edicao.readOnly, edicao.operatingDays, dia);
+  const podeReabrir = podeReabrirChamada(edicao.permissions, edicao.readOnly, edicao.operatingDays, dia);
   const valor = (numero: number) => consulta.carregando && !consulta.dados ? "…" : String(numero);
 
   return (
@@ -46,7 +48,8 @@ export function ChamadaDaTurma({ edicao, turmaId, dia, definirDia }: {
               setAberta(false);
             }}
             podeRegistrar={podeRegistrar}
-            podeReabrir={podeRegistrar}
+            podeEncerrar={podeEncerrar}
+            podeReabrir={podeReabrir}
             aoMarcar={(enrollmentId, status) => marcarChamada(edicao.id, chamada.id, dia, enrollmentId, status).then(() => consulta.recarregar())}
             aoEncerrar={() => encerrarChamada(edicao.id, chamada.id, dia).then(() => consulta.recarregar())}
             aoReabrir={(justificativa) => reabrirChamada(edicao.id, chamada.id, dia, justificativa).then(() => consulta.recarregar())}

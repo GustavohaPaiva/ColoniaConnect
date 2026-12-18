@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { randomUUID } from "node:crypto";
 import { createApp } from "./app.js";
+import { concederAcessoDePapel, gravarConcessoesDoPapel } from "./concessoes.js";
 import { connectDatabase } from "./db.js";
 import { hashPassword, newToken } from "./security.js";
 
@@ -46,6 +47,10 @@ integration("session recovery, edition isolation, and concurrent confirmation of
     await db.enrollment.create({ data: { editionId: edition.id, childId: watched.id, classroomId: classroom.id, status: "WAITLISTED" } });
     const monitor = await db.volunteer.create({ data: { fullName: "Monitor da Sala" } });
     await db.editionAssignment.create({ data: { editionId: edition.id, volunteerId: monitor.id, role: "MONITOR", classroomId: classroom.id } });
+    await concederAcessoDePapel(db, edition.id, coordinator.volunteerId, "COORDINATION");
+    await concederAcessoDePapel(db, edition.id, classroomLead.volunteerId, "CLASS_COORDINATOR", { classroomId: classroom.id });
+    await gravarConcessoesDoPapel(db, edition.id, classroomLead.volunteerId, "CLASS_COORDINATOR");
+    await gravarConcessoesDoPapel(db, edition.id, monitor.id, "MONITOR");
 
     const post = (path: string, payload: object, cookie = "", requestOrigin = origin) => app.inject({
       method: "POST", url: `/api/v1/${path}`, headers: { origin: requestOrigin, cookie }, payload,
@@ -79,7 +84,7 @@ integration("session recovery, edition isolation, and concurrent confirmation of
     expect(room.children).toEqual([expect.objectContaining({ fullName: "Lia da Sala", age: 8, status: "WAITLISTED" })]);
     expect(room.staff).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: "Monitor da Sala", role: "MONITOR" }),
-      expect.objectContaining({ name: "Coordenador da turma", role: "CLASS_COORDINATOR" }),
+      expect.objectContaining({ name: "Coordenador da turma", role: "COORDINATOR" }),
     ]));
     expect((await get(detail, classroomSession)).json().children).toEqual(room.children);
     expect((await get(`editions/${edition.id}/classrooms/${sameEditionClassroom.id}`, classroomSession)).statusCode).toBe(403);

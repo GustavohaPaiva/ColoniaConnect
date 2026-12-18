@@ -18,9 +18,9 @@ type RegistryRow = {
   team_name: string | null;
   classroom_name: string | null;
   has_prior: boolean | string;
+  several?: boolean | string | null;
 };
 
-const roles = ["COORDINATION", "REGISTRATION", "CLASS_COORDINATOR", "RECREATION", "KITCHEN", "PURCHASING", "FINANCE", "MONITOR"] as const;
 const cursorSchema = z.object({
   v: z.literal(1),
   sort: z.enum(["name_asc", "name_desc", "birth_asc", "birth_desc", "created_asc", "created_desc"]),
@@ -70,21 +70,40 @@ function encodeCursor(sort: Sort, row: RegistryRow) {
 }
 
 function priorParticipation(editionId: string) {
+  return Prisma.sql`(
+    EXISTS (
+      SELECT 1 FROM colonia.edition_assignments earlier
+      WHERE earlier.volunteer_id = v.id
+        AND earlier.edition_id <> ${editionId}::uuid
+    )
+    OR EXISTS (
+      SELECT 1 FROM colonia.participations earlier
+      WHERE earlier.volunteer_id = v.id
+        AND earlier.edition_id <> ${editionId}::uuid
+    )
+  )`;
+}
+
+function participacaoNaEdicao(editionId: string, extra: Prisma.Sql = Prisma.sql`TRUE`) {
   return Prisma.sql`EXISTS (
-    SELECT 1 FROM colonia.edition_assignments earlier
-    WHERE earlier.volunteer_id = v.id
-      AND earlier.edition_id <> ${editionId}::uuid
+    SELECT 1 FROM colonia.participations p
+    WHERE p.volunteer_id = v.id
+      AND p.edition_id = ${editionId}::uuid
+      AND ${extra}
   )`;
 }
 
 function filtersFor(editionId: string, query: VolunteerRegistryQuery) {
   const parts: Prisma.Sql[] = [];
   if (query.q) parts.push(Prisma.sql`strpos(lower(regexp_replace(btrim(v.full_name), '\\s+', ' ', 'g')), lower(${query.q})) > 0`);
-  if (query.role) parts.push(Prisma.sql`a.role::text = ${query.role}`);
-  if (query.teamId) parts.push(Prisma.sql`a.team_id = ${query.teamId}::uuid`);
-  if (query.status === "NONE") parts.push(Prisma.sql`a.volunteer_id IS NULL`);
-  if (query.status === "ACTIVE") parts.push(Prisma.sql`a.volunteer_id IS NOT NULL AND a.active`);
-  if (query.status === "INACTIVE") parts.push(Prisma.sql`a.volunteer_id IS NOT NULL AND NOT a.active`);
+  if (query.role) parts.push(Prisma.sql`(a.role::text = ${query.role} OR ${participacaoNaEdicao(editionId, Prisma.sql`p.active AND p.participation_function::text = ${query.role}`)})`);
+  if (query.teamId) parts.push(Prisma.sql`(a.team_id = ${query.teamId}::uuid OR ${participacaoNaEdicao(editionId, Prisma.sql`p.active AND p.team_id = ${query.teamId}::uuid`)})`);
+  if (query.status === "NONE") parts.push(Prisma.sql`a.volunteer_id IS NULL AND NOT ${participacaoNaEdicao(editionId)}`);
+  if (query.status === "ACTIVE") parts.push(Prisma.sql`((a.volunteer_id IS NOT NULL AND a.active) OR ${participacaoNaEdicao(editionId, Prisma.sql`p.active`)})`);
+  if (query.status === "INACTIVE") parts.push(Prisma.sql`(
+    (a.volunteer_id IS NOT NULL OR ${participacaoNaEdicao(editionId)})
+    AND NOT (COALESCE(a.active, false) OR ${participacaoNaEdicao(editionId, Prisma.sql`p.active`)})
+  )`);
   if (query.history === "prior") parts.push(priorParticipation(editionId));
   if (query.history === "first") parts.push(Prisma.sql`NOT (${priorParticipation(editionId)})`);
   return parts.length ? Prisma.join(parts, " AND ") : Prisma.sql`TRUE`;
@@ -133,22 +152,58 @@ function visible(editionId: string, filters: Prisma.Sql) {
       lower(regexp_replace(btrim(v.full_name), '\\s+', ' ', 'g')) AS name_key,
       v.birth_date,
       v.created_at,
-      a.role::text AS role,
-      a.active,
-      t.name AS team_name,
-      c.name AS classroom_name,
-      ${priorParticipation(editionId)} AS has_prior
+      CASE
+        WHEN a.volunteer_id IS NOT NULL THEN a.role::text
+        WHEN COALESCE(part.active_count, 0) = 1 THEN part.function
+        ELSE NULL
+      END AS role,
+      CASE
+        WHEN a.volunteer_id IS NOT NULL THEN a.active
+        WHEN COALESCE(part.active_count, 0) > 0 THEN TRUE
+        ELSE NULL
+      END AS active,
+      CASE
+        WHEN a.volunteer_id IS NOT NULL THEN t.name
+        WHEN COALESCE(part.active_count, 0) = 1 THEN part.team_name
+        ELSE NULL
+      END AS team_name,
+      CASE
+        WHEN a.volunteer_id IS NOT NULL THEN c.name
+        WHEN COALESCE(part.active_count, 0) = 1 THEN part.classroom_name
+        ELSE NULL
+      END AS classroom_name,
+      ${priorParticipation(editionId)} AS has_prior,
+      (a.volunteer_id IS NULL AND COALESCE(part.active_count, 0) > 1) AS several
     FROM colonia.volunteers v
     LEFT JOIN colonia.edition_assignments a
       ON a.volunteer_id = v.id AND a.edition_id = ${editionId}::uuid
     LEFT JOIN colonia.teams t ON t.id = a.team_id
     LEFT JOIN colonia.classrooms c ON c.id = a.classroom_id
+    LEFT JOIN LATERAL (
+      SELECT
+        count(*) FILTER (WHERE p.active)::int AS active_count,
+        (array_agg(p.participation_function::text) FILTER (WHERE p.active))[1] AS function,
+        (array_agg(tm.name) FILTER (WHERE p.active AND tm.name IS NOT NULL))[1] AS team_name,
+        (array_agg(cr.name) FILTER (WHERE p.active AND cr.name IS NOT NULL))[1] AS classroom_name
+      FROM colonia.participations p
+      LEFT JOIN colonia.teams tm ON tm.id = p.team_id
+      LEFT JOIN colonia.classrooms cr ON cr.id = p.classroom_id
+      WHERE p.volunteer_id = v.id AND p.edition_id = ${editionId}::uuid
+    ) part ON TRUE
     WHERE ${filters}
   `;
 }
 
 function mapRow(row: RegistryRow): VolunteerRegistryItem {
-  const role = roles.find((item) => item === row.role) ?? null;
+  if (asBoolean(row.several ?? null)) {
+    return {
+      volunteerId: row.id,
+      fullName: row.full_name,
+      participation: { role: "MONITOR", active: true, teamName: null, classroomName: null, several: true },
+      hasPriorParticipation: asBoolean(row.has_prior),
+    };
+  }
+  const role = row.role?.trim() ? row.role : null;
   return {
     volunteerId: row.id,
     fullName: row.full_name,
@@ -174,7 +229,7 @@ export async function listVolunteerRegistry(db: PrismaClient, query: VolunteerRe
   const filters = filtersFor(parsed.editionId, parsed);
   const totals = await db.$queryRaw<Array<{ total: number }>>(Prisma.sql`SELECT count(*)::int AS total FROM (${visible(parsed.editionId, filters)}) visible`);
   const rows = await db.$queryRaw<RegistryRow[]>(Prisma.sql`
-    SELECT id, full_name, name_key, birth_date, created_at, role, active, team_name, classroom_name, has_prior
+    SELECT id, full_name, name_key, birth_date, created_at, role, active, team_name, classroom_name, has_prior, several
     FROM (${visible(parsed.editionId, filters)}) visible
     WHERE ${keyset(parsed.sort, cursor)}
     ORDER BY ${orderBy(parsed.sort)}

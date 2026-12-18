@@ -5,6 +5,7 @@ import { EstadoConsulta } from "@/components/ui/EstadoConsulta";
 import { Vazio } from "@/components/ui/Vazio";
 import { Button } from "@/components/ui/button";
 import { mensagemDeErro } from "@/lib/erros";
+import { permite } from "@/lib/permissoes";
 import { cn } from "@/lib/utils";
 import type { PropriedadesPagina } from "@/types/pagina";
 import { confirmarMatricula } from "./criancas.api";
@@ -26,7 +27,11 @@ function TelaCriancas({ edicao, edicoes = [], aoEscolherEdicao }: Pick<Proprieda
   const [erroConfirmacao, setErroConfirmacao] = useState("");
   const confirmacaoEmCurso = useRef(false);
   const fichaAnterior = useRef(tela.selecionada);
-  const podeCadastrar = tela.coordenacao && !edicao.readOnly;
+  const podeCadastrar = permite(edicao, "children:create") && !edicao.readOnly;
+  const podeEditarFicha = permite(edicao, "children:edit") && !edicao.readOnly;
+  const podeExcluirFicha = permite(edicao, "children:delete") && !edicao.readOnly;
+  const podeConfirmarFicha = permite(edicao, "enrollments:manage") && !edicao.readOnly;
+  const podeRegistrarOcorrencia = permite(edicao, "occurrences:write") && !edicao.readOnly;
 
   useEffect(() => {
     const anterior = fichaAnterior.current;
@@ -66,7 +71,10 @@ function TelaCriancas({ edicao, edicoes = [], aoEscolherEdicao }: Pick<Proprieda
         detalhe={tela.detalhe.dados}
         carregando={tela.detalhe.carregando}
         erro={tela.detalhe.erro}
-        podeEditar={podeCadastrar}
+        podeEditar={podeEditarFicha}
+        podeExcluir={podeExcluirFicha}
+        podeConfirmar={podeConfirmarFicha}
+        podeRegistrar={podeRegistrarOcorrencia}
         aoVoltar={tela.fecharFicha}
         aoAtualizar={() => {
           tela.detalhe.recarregar();
@@ -139,6 +147,8 @@ function TelaCriancas({ edicao, edicoes = [], aoEscolherEdicao }: Pick<Proprieda
       {tela.modalAberto && podeCadastrar ? (
         <ModalNovaCrianca
           edicao={edicao}
+          turmas={tela.turmas}
+          turmasProntas={tela.turmasProntas}
           aoFechar={fecharModal}
           aoAtualizar={tela.recarregar}
           aoConcluir={(complemento) => {

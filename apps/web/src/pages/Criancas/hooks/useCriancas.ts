@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { CLASSROOM_BANDS, type ViewerEdition } from "@colonia/shared";
+import { ageFitsClassroom, type ViewerEdition } from "@colonia/shared";
+import { permite } from "@/lib/permissoes";
 import { useRecurso } from "@/hooks/useRecurso";
 import { caminhoPublicado } from "@/lib/caminho";
 import { ErroApi } from "@/services/api";
@@ -26,9 +27,8 @@ function compararTexto(a: string, b: string) {
   return a.localeCompare(b, "pt-BR", { sensitivity: "base" });
 }
 
-function filtrarTurma(linhas: CriancaResumo[], busca: string, filtros: FiltrosCriancas) {
+function filtrarTurma(linhas: CriancaResumo[], busca: string, filtros: FiltrosCriancas, turmas: Array<{ ageGroup: string; minAge: number | null; maxAge: number | null }>) {
   const consulta = busca.trim().replace(/\s+/g, " ").toLowerCase();
-  const faixa = CLASSROOM_BANDS.find((item) => item.ageGroup === filtros.ageGroup);
   const idadeMinima = filtros.ageMin === "" ? null : Number(filtros.ageMin);
   const idadeMaxima = filtros.ageMax === "" ? null : Number(filtros.ageMax);
   const itens = linhas.filter((linha) => {
@@ -37,7 +37,7 @@ function filtrarTurma(linhas: CriancaResumo[], busca: string, filtros: FiltrosCr
     if (filtros.status && linha.status !== filtros.status) return false;
     if (idadeMinima != null && linha.age < idadeMinima) return false;
     if (idadeMaxima != null && linha.age > idadeMaxima) return false;
-    if (faixa && (linha.age < faixa.minAge || linha.age > faixa.maxAge)) return false;
+    if (filtros.ageGroup && !turmas.some((turma) => turma.ageGroup === filtros.ageGroup && ageFitsClassroom(linha.age, turma))) return false;
     return true;
   });
   const ordenados = [...itens].sort((a, b) => {
@@ -59,7 +59,7 @@ function filtrarTurma(linhas: CriancaResumo[], busca: string, filtros: FiltrosCr
 }
 
 export function useCriancas(edicao: ViewerEdition) {
-  const coordenacao = edicao.role === "COORDINATION";
+  const coordenacao = permite(edicao, "children:registry");
   const [busca, setBusca] = useState("");
   const buscaEstavel = useDebounce(busca, 300);
   const [filtros, setFiltros] = useState<FiltrosCriancas>(filtrosIniciais);
@@ -82,7 +82,7 @@ export function useCriancas(edicao: ViewerEdition) {
     return { origem: "cadastro" as const, pagina };
   }, [chaveServidor]);
 
-  const turmas = useRecurso(() => coordenacao ? listarTurmasCriancas(edicao.id) : Promise.resolve([]), [edicao.id, coordenacao]);
+  const turmas = useRecurso(() => listarTurmasCriancas(edicao.id), [edicao.id]);
   const detalhe = useRecurso(() => {
     if (!selecionada) return Promise.resolve(null);
     if (!identificadorValido(selecionada)) return Promise.reject(new ErroApi(404, "Criança não encontrada nesta edição."));
@@ -115,8 +115,8 @@ export function useCriancas(edicao: ViewerEdition) {
   }, [consulta.erro, cursor]);
 
   const cartoesTurma = useMemo(
-    () => consulta.dados?.origem === "turma" ? filtrarTurma(consulta.dados.linhas, buscaEstavel, filtros) : [],
-    [consulta.dados, buscaEstavel, filtros],
+    () => consulta.dados?.origem === "turma" ? filtrarTurma(consulta.dados.linhas, buscaEstavel, filtros, turmas.dados ?? []) : [],
+    [consulta.dados, buscaEstavel, filtros, turmas.dados],
   );
 
   const itens = consulta.dados?.origem === "cadastro"
@@ -192,6 +192,7 @@ export function useCriancas(edicao: ViewerEdition) {
       totalGeralConsulta.recarregar();
     },
     turmas: turmas.dados ?? [],
+    turmasProntas: !turmas.carregando && !turmas.erro,
     aviso,
     definirAviso: setAviso,
     selecionada,

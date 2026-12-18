@@ -1,11 +1,15 @@
 import Fastify, { type FastifyRequest, type FastifyReply, type FastifyError } from "fastify";
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
-import { changePasswordSchema, isoDate, loginSchema, type Viewer } from "@colonia/shared";
+import { changePasswordSchema, loginSchema, type Viewer } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import { createAccess } from "./access.js";
-import { acceptsMutationFormat, HttpError } from "./http.js";
+import { edicoesVisiveis } from "./acesso-edicao.js";
+import { registerAccessAdmin } from "./acesso-routes.js";
+import { acceptsMutationFormat, databaseConstraintMessage, HttpError } from "./http.js";
 import { registerColony } from "./colony-routes.js";
+import { registerDistribution } from "./distribuicao-routes.js";
+import { registerOrganization } from "./organizacao-routes.js";
 import { registerPeople } from "./people-routes.js";
 import { registerVolunteers } from "./volunteer-routes.js";
 import { registerPresentations } from "./presentation-routes.js";
@@ -13,7 +17,13 @@ import { registerDiary } from "./diary-routes.js";
 import { registerWork } from "./work-routes.js";
 import { digestToken, hashPassword, newToken, sessionDuration, verifyPassword } from "./security.js";
 
-export async function createApp(db: PrismaClient, origin: string, options?: { authMax?: number }) {
+export type AppOptions = {
+  authMax?: number;
+  now?: () => Date;
+  beforeEditionCloseCommit?: () => Promise<void>;
+};
+
+export async function createApp(db: PrismaClient, origin: string, options?: AppOptions) {
   const parsedOrigin = new URL(origin);
   const secure = parsedOrigin.protocol === "https:";
   if (parsedOrigin.origin !== origin || (!secure &&
@@ -35,6 +45,8 @@ export async function createApp(db: PrismaClient, origin: string, options?: { au
     if (code === "P2003") return reply.code(400).send({ message: "Há um vínculo inválido nos dados informados." });
     if (code === "P2025") return reply.code(404).send({ message: "Registro não encontrado." });
     if (code === "P2034") return reply.code(409).send({ message: "Outra pessoa atualizou este dado ao mesmo tempo. Tente novamente." });
+    const restricao = databaseConstraintMessage(error);
+    if (restricao) return reply.code(409).send({ message: restricao });
     const status = error.statusCode ?? 500;
     if (status >= 500) request.log.error({ code }, "Request failed");
     const message = status === 429 ? "Muitas tentativas. Aguarde um minuto."
@@ -145,33 +157,26 @@ export async function createApp(db: PrismaClient, origin: string, options?: { au
   app.get("/api/v1/auth/me", async (request, reply) => {
     const current = await access.actor(request);
     if (!current) return unauthorized(reply);
-    const assignments = current.mustChangePassword ? [] : await db.editionAssignment.findMany({
-      where: { volunteerId: current.volunteerId, active: true, OR: [{ edition: { status: "ACTIVE" } }, { role: "COORDINATION" }] },
-      include: {
-        edition: { include: { operatingDays: { select: { date: true }, orderBy: { date: "asc" } } } },
-        classroom: { select: { name: true } },
-        team: { select: { name: true } },
-      },
-      orderBy: [{ edition: { year: "desc" } }, { editionId: "asc" }],
-    });
+    const conta = db.user?.findUnique
+      ? await db.user.findUnique({ where: { id: current.userId }, select: { generalCoordination: true, active: true } })
+      : null;
     return {
-      name: current.name, username: current.username, mustChangePassword: current.mustChangePassword,
-      editions: assignments.map((assignment) => ({
-        id: assignment.edition.id, name: assignment.edition.name, year: assignment.edition.year, role: assignment.role,
-        status: assignment.edition.status, readOnly: assignment.edition.status === "CLOSED",
-        classroomId: assignment.classroomId, teamId: assignment.teamId,
-        classroomName: assignment.classroom?.name ?? null, teamName: assignment.team?.name ?? null,
-        ageReferenceDate: isoDate(assignment.edition.ageReferenceDate),
-        startDate: isoDate(assignment.edition.startDate), endDate: isoDate(assignment.edition.endDate),
-        operatingDays: assignment.edition.operatingDays.map((day) => isoDate(day.date)),
-      })),
+      name: current.name,
+      username: current.username,
+      mustChangePassword: current.mustChangePassword,
+      generalCoordination: Boolean(conta?.active && conta.generalCoordination) && !current.mustChangePassword,
+      editions: current.mustChangePassword ? [] : await edicoesVisiveis(db, current.volunteerId),
     } satisfies Viewer;
   });
 
+  const agora = options?.now ?? (() => new Date());
   registerPeople(app, db, access);
   registerVolunteers(app, db, access);
-  registerColony(app, db, access);
-  registerWork(app, db, access);
+  registerColony(app, db, access, { now: agora, beforeEditionCloseCommit: options?.beforeEditionCloseCommit });
+  registerOrganization(app, db, access);
+  registerDistribution(app, db, access);
+  registerAccessAdmin(app, db, access);
+  registerWork(app, db, access, agora);
   registerPresentations(app, db, access);
   registerDiary(app, db, access);
   return app;

@@ -224,8 +224,8 @@ async function main() {
     const fora = [...new Set(prontas.map((item) => item.data))].filter((data) => !permitidos.has(data));
     if (fora.length) throw new Error(`Estas datas do CSV não são dias da edição: ${fora.join(", ")}.`);
 
-    const coordenacoes = await db.editionAssignment.findMany({
-      where: { editionId: edicao.id, role: "COORDINATION", active: true, volunteer: { user: { is: { active: true } } } },
+    const coordenacoes = await db.editionAccess.findMany({
+      where: { editionId: edicao.id, kind: "COORDINATION", active: true, volunteer: { user: { is: { active: true } } } },
       select: { volunteer: { select: { user: { select: { id: true, username: true, mustChangePassword: true } } } } },
     });
     const contas = coordenacoes.flatMap((item) => item.volunteer.user ? [item.volunteer.user] : [])

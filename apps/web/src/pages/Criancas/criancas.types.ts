@@ -27,7 +27,7 @@ export type PreviaCrianca = {
   guardianNames: string[];
 };
 
-export type TurmaCrianca = { id: string; name: string; ageGroup: string };
+export type TurmaCrianca = { id: string; name: string; ageGroup: string; minAge: number | null; maxAge: number | null; active?: boolean };
 
 export type TermoRestricao = { id: string; label: string; scope: "DIETARY" | "FOOD_ALLERGY" | "OTHER_ALLERGY" };
 

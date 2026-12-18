@@ -1,4 +1,4 @@
-import { roleLabels } from "@colonia/shared";
+import { participationFunctionLabels, roleLabels, type ParticipationFunction } from "@colonia/shared";
 
 export const gradeCartoes = "grid items-stretch gap-3 md:grid-cols-2 xl:grid-cols-3";
 export const gradeFormulario = "grid gap-4 sm:grid-cols-2";
@@ -24,9 +24,10 @@ export function situacaoDe(participacao: { active: boolean } | null): "ACTIVE" |
   return participacao.active ? "ACTIVE" : "INACTIVE";
 }
 
-export function linhaParticipacao(participacao: { role: string; teamName: string | null; classroomName: string | null } | null) {
+export function linhaParticipacao(participacao: { role: string; teamName: string | null; classroomName: string | null; several?: boolean } | null) {
   if (!participacao) return "Sem atribuição nesta edição";
-  const funcao = roleLabels[participacao.role] ?? participacao.role;
+  if (participacao.several) return "Várias participações nesta edição";
+  const funcao = roleLabels[participacao.role] ?? participationFunctionLabels[participacao.role as ParticipationFunction] ?? participacao.role;
   const lugar = [participacao.teamName, participacao.classroomName].filter(Boolean).join(" · ");
   return lugar ? `${funcao} · ${lugar}` : funcao;
 }

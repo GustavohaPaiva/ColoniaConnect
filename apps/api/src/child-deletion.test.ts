@@ -1,6 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { randomUUID } from "node:crypto";
 import type { PrismaClient } from "./generated/client.js";
+import { acessoDeTeste } from "./acesso-teste.js";
 import { createApp } from "./app.js";
 import { deleteChild } from "./enrollment-flow.js";
 
@@ -165,9 +166,11 @@ function httpFixture(role = "COORDINATION", editionStatus = "ACTIVE", mustChange
     id: editionId, status: editionStatus, name: "Edição", year: 2027,
     startDate: new Date("2027-01-16T00:00:00.000Z"), endDate: new Date("2027-01-31T00:00:00.000Z"), ageReferenceDate: new Date("2027-01-16T00:00:00.000Z"),
   };
+  const acesso = acessoDeTeste(role, editionId, edition);
   const db = {
     session: { findUnique: vi.fn().mockResolvedValue({ expiresAt: new Date(Date.now() + 60000),
       user: { id: "user", username: "coord", active: true, mustChangePassword, volunteerId: "volunteer", volunteer: { fullName: "Coordenação" } } }) },
+    ...acesso,
     editionAssignment: { findFirst: vi.fn().mockImplementation(async ({ where }) =>
       where.editionId === editionId ? { role, teamId: null, classroomId: role === "CLASS_COORDINATOR" ? "room" : null, edition } : null) },
     child: { findUnique },
@@ -175,7 +178,7 @@ function httpFixture(role = "COORDINATION", editionStatus = "ACTIVE", mustChange
   return { editionId, findUnique, client: db as unknown as PrismaClient };
 }
 
-test("a exclusão exige children:write e não consulta a criança sem autorização", async () => {
+test("a exclusão exige children:delete e não consulta a criança sem autorização", async () => {
   const childId = randomUUID();
   for (const scenario of [
     { role: "COORDINATION", temporary: false, foreign: false, cookie: "", status: 401 },

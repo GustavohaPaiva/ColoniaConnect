@@ -1,6 +1,6 @@
 # Implementação do ColôniaConnect
 
-Atualizado em 12/11/2026. Este arquivo descreve o que o código faz hoje. Uma tela no Figma não comprova funcionamento.
+Atualizado em 18/12/2026. Este arquivo descreve o que o código faz hoje. Uma tela no Figma não comprova funcionamento.
 
 ## Requisito confirmado
 
@@ -20,6 +20,7 @@ As decisões D-13 a D-77 do registro e as regras deste pedido estão refletidas 
 - Tarefa entre setores nasce aguardando aprovação. Cancelar não conclui. A reabertura é da coordenação ou de quem executa.
 - Compra gera uma saída. Estorno cria lançamento oposto e preserva o original. Apoio prometido não entra no saldo.
 - Relatórios em planilha e PDF. Encerramento com justificativa, sem reabertura.
+- Permissões individuais por edição, conferidas no servidor a cada requisição. A coordenação geral com acesso ativo na edição tem o catálogo completo sem registro editável. Os demais recebem só o que foi gravado. O cargo permanente `general_coordination` não abre outra edição nem uma edição encerrada; ele permite criar a próxima. O detalhe está em [Permissões](permissoes.md) e a ordem de publicação em [Publicação](publicacao.md).
 
 ## Funcionalidade verificada
 
@@ -31,13 +32,23 @@ No Postgres local isolado, em 12/11/2026:
 
 A verificação visual no navegador está registrada na entrega da conversa. O banco remoto de desenvolvimento não recebeu migração nem reset nesta etapa.
 
+No Postgres local isolado `colonia_permissoes` (`127.0.0.1:55432`), em 17/12/2026:
+
+- `scripts/validar-migracao-permissoes.ts` conferiu a cópia da matriz antiga, a coordenação sem linhas, o vínculo novo sem módulos e a seleção parcial preservada.
+- `npm test` com `TEST_DATABASE_URL` aprovou 35 arquivos. O TypeScript da raiz e de `apps/web` compilou sem erro.
+- A prova visual da matriz na turma referia-se à tela de coordenação removida em seguida e não descreve a interface atual. Em 18/12/2026, a leitura do banco remoto mostrou as migrações até `20261217203000_classroom_team_active` já registradas. A pendente é a do encerramento.
+
+Correções desta validação: a compatibilidade com a matriz antiga só vale para a ausência confirmada de `colonia.edition_permissions`; a cópia da migração não amplia quem já tem seleção; pedido de tarefa entre setores nasce pendente e a execução continua no alcance gravado; delegado não altera conta de coordenação nem cria outra coordenação; matrícula fora da turma responde 403; o relatório de ocorrências recorta as turmas de `occurrences:read`. A tela e as rotas que escolhiam o coordenador da turma foram removidas depois dessa validação.
+
 ## Pendência
 
+- Tela de configuração da edição, para conceder módulos a cozinha, compras, recreação e financeiro criados depois da migração. Fora desta entrega.
+- Publicação da migração `20261218180000_edition_close_and_access_authority` antes da API nova, na ordem de [Publicação](publicacao.md). As três migrações anteriores desta série já estão no banco remoto.
 - Provedor de IA, quando houver decisão de contratação. O endpoint de assistência já existe e hoje informa indisponibilidade.
 - Critério automático entre cor e gravidade. O aviso é um campo próprio, marcado por quem registra.
 - Conflito entre dois setores no mesmo recurso é só sinalizado. Não há precedência inventada.
 - Comprovante e logo são opcionais na API. A tela atual ainda não envia o arquivo.
-- A edição 2027 já existente no banco remoto, se a migração for aplicada, recebe a data de referência igual à data inicial. A coordenação precisa conferir e salvar 16/01/2027 se a data inicial for outra.
+- O ajuste da edição 2027 é um passo separado, depois da publicação do código. O script `scripts/ajustar-edicao-2027.ts` só grava em Postgres local. A turma "5 anos" do banco remoto ainda está em 4–5, com uma matrícula confirmada de 5 anos na data de referência, e a equipe Financeiro não tem dependências. O procedimento está em [Publicação](publicacao.md).
 
 ## Decisão adiada
 
@@ -45,7 +56,9 @@ Mandato de quatro anos, enfermeira e administração de medicamento, retirada da
 
 ## Como testar localmente
 
-Não use o `DATABASE_URL` remoto para esta carga. Suba um Postgres local, aplique as migrações com `MIGRATION_DATABASE_URL` apontando para ele e rode a API com esse mesmo endereço. Usuários da carga local, senha `colonia-local-2027`: `coordenacao`, `sala6`, `cozinha`, `compras`, `recreacao`, `financeiro`. `troca.obrigatoria` entra e fica preso na troca de senha. O comando é `npx tsx scripts/seed-local.ts` com `DATABASE_URL` local. Ele recusa host que não seja localhost.
+Não use o `DATABASE_URL` remoto para esta carga. Suba um Postgres local, aplique as migrações com `MIGRATION_DATABASE_URL` apontando para ele e rode a API com esse mesmo endereço. Usuários da carga local, senha `colonia-local-2027`: `coordenacao`, `sala6`, `cozinha`, `compras`, `recreacao`, `financeiro`. `troca.obrigatoria` entra e fica preso na troca de senha. O comando é `npx tsx scripts/seed-local.ts` com `DATABASE_URL` local. Ele recusa host que não seja localhost. Rodar a carga de novo regrava, nesses usuários, a matriz antiga do papel.
+
+Para repetir a validação das permissões: `node scripts/local-postgres.mjs`, um banco em `127.0.0.1`, `npx prisma migrate deploy` com `MIGRATION_DATABASE_URL` local, `npx tsx scripts/validar-migracao-permissoes.ts` e `TEST_DATABASE_URL` apontando para esse banco em `npm test`. Se a API local usar outra porta, `LOCAL_API_PORT` faz o Vite encaminhar `/api` para ela. O padrão continua `3001`.
 
 A criação do primeiro acesso no banco remoto continua pelo comando `npm run account`, restrito ao projeto DEV já configurado. A senha temporária não vai para o terminal de log da API.
 

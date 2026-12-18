@@ -9,6 +9,7 @@ import { EstadoConsulta } from "@/components/ui/EstadoConsulta";
 import { Vazio } from "@/components/ui/Vazio";
 import { useRecurso } from "@/hooks/useRecurso";
 import { enviarFormulario } from "@/lib/formulario";
+import { permite } from "@/lib/permissoes";
 import { obterCozinha, salvarCardapio } from "./cozinha.api";
 import type { PropriedadesPagina } from "@/types/pagina";
 
@@ -33,7 +34,7 @@ export function Cozinha({ edicao, dia, definirDia }: PropriedadesPagina) {
       {dados.classrooms?.map((turma) => <section key={turma.name}><h3 className="mb-2 font-bold text-[#344b65]">{turma.name}</h3><div className="grid gap-3 md:grid-cols-2">{turma.cards.map((cartao) => <article key={cartao.name} className="rounded-[21px] border border-[#e2e9f1] bg-card p-[25px] shadow-[0_2px_4px_#223b5b05] max-md:p-[19px]"><h4 className="font-bold">{cartao.name}</h4><p className="text-sm">{turma.name}</p><ul>{cartao.restrictions.map((restricao) => <li key={restricao.label}>{restricao.label}{restricao.notes ? ` — ${restricao.notes}` : ""}</li>)}</ul></article>)}</div></section>)}
       {!dados.classrooms?.length && <Vazio>Nenhuma criança presente com restrição alimentar neste dia.</Vazio>}
     </>}</EstadoConsulta>
-    {edicao.role === "COORDINATION" && !edicao.readOnly && <form className="grid gap-3 rounded-[21px] border border-[#e2e9f1] bg-card p-[25px] shadow-[0_2px_4px_#223b5b05] max-md:p-[19px]" onSubmit={(evento) => enviarFormulario(evento, () => salvarCardapio(edicao.id, dia, cardapio), setErro, setAviso, "Cardápio salvo.", setEnviando)}>
+    {permite(edicao, "menu:write") && !edicao.readOnly && <form className="grid gap-3 rounded-[21px] border border-[#e2e9f1] bg-card p-[25px] shadow-[0_2px_4px_#223b5b05] max-md:p-[19px]" onSubmit={(evento) => enviarFormulario(evento, () => salvarCardapio(edicao.id, dia, cardapio), setErro, setAviso, "Cardápio salvo.", setEnviando)}>
       <h2 className="font-bold tracking-[-0.45px] text-[#344b65]">Cadastrar cardápio</h2>
       <Campo rotulo="Café da manhã"><Entrada value={cardapio.breakfast} onChange={(evento) => setCardapio({ ...cardapio, breakfast: evento.target.value })} /></Campo>
       <Campo rotulo="Almoço"><Entrada value={cardapio.lunch} onChange={(evento) => setCardapio({ ...cardapio, lunch: evento.target.value })} /></Campo>

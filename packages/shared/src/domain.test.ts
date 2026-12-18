@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
 import {
-  CLASSROOM_BANDS, REFERENCE_EDITION_AGE_DATE, REFERENCE_EDITION_YEAR, addDays, ageOn, audiencesOverlap, bandForAge, birthRangeForAges, canCancelTask,
-  defaultAgeReferenceDate, duplicateReasons, isWeekendDate, selectOperationalDay, sortedUniqueDates, volunteerDuplicateReasons,
-  enrollmentAgeMessage, executesTask, kitchenView, ledgerBalance, orderedWaitlist, scheduleDecision, taskStartsPending,
+  CLASSROOM_BANDS, REFERENCE_EDITION_AGE_DATE, REFERENCE_EDITION_YEAR, addDays, ageFitsClassroom, ageOn, assignClassroomForAge, audiencesOverlap, birthRangeForAges, canCancelTask,
+  classroomPlacementMessage, classroomsByLabel, defaultAgeReferenceDate, duplicateReasons, isWeekendDate, matchClassroomForAge, selectOperationalDay, sortedUniqueDates, volunteerDuplicateReasons,
+  executesTask, kitchenView, ledgerBalance, orderedWaitlist, scheduleDecision, taskStartsPending,
   type ActivityView,
 } from "./domain.js";
 
@@ -44,35 +44,60 @@ test("age uses the edition date instead of today", () => {
   expect(ageOn("2011-01-16", reference)).toBe(16);
   expect(ageOn("2023-01-16", reference)).toBe(4);
   expect(ageOn("2023-01-17", reference)).toBe(3);
-  expect(bandForAge(5)?.name).toBe("4 e 5 anos");
-  expect(bandForAge(13)?.name).toBe("Estágio");
-  expect(bandForAge(15)?.name).toBe("Estágio");
-  expect(enrollmentAgeMessage(3)).toMatch(/menos de 4/);
-  expect(enrollmentAgeMessage(16)).toMatch(/colaborador/);
-  expect(enrollmentAgeMessage(8)).toBeNull();
-  expect(enrollmentAgeMessage(4)).toBeNull();
-  expect(enrollmentAgeMessage(15)).toBeNull();
   expect(CLASSROOM_BANDS.map((band) => band.ageGroup)).toEqual(["4-5", "6", "7", "8", "9", "10", "11", "12", "estagio"]);
   expect(CLASSROOM_BANDS.find((band) => band.ageGroup === "12")).toMatchObject({ minAge: 12, maxAge: 12, name: "12 anos" });
   expect(CLASSROOM_BANDS.find((band) => band.ageGroup === "estagio")).toMatchObject({ minAge: 13, maxAge: 15, name: "Estágio" });
-  expect(bandForAge(5)?.ageGroup).toBe("4-5");
-  expect(bandForAge(6)?.ageGroup).toBe("6");
-  expect(bandForAge(11)?.ageGroup).toBe("11");
-  expect(bandForAge(12)?.ageGroup).toBe("12");
-  expect(bandForAge(13)?.ageGroup).toBe("estagio");
-  expect(bandForAge(3)).toBeNull();
-  expect(bandForAge(16)).toBeNull();
+  const modelo = CLASSROOM_BANDS.map((band) => ({ ...band, id: band.ageGroup }));
   for (const age of [5, 6, 11, 12, 13]) {
     const range = birthRangeForAges(reference, age, age);
     expect(ageOn(range.from, reference)).toBe(age);
     expect(ageOn(range.to, reference)).toBe(age);
     expect(ageOn(addDays(range.from, -1), reference)).toBe(age + 1);
     expect(ageOn(addDays(range.to, 1), reference)).toBe(age - 1);
-    expect(bandForAge(ageOn(range.from, reference))?.ageGroup).toBe(bandForAge(age)?.ageGroup);
+    expect(matchClassroomForAge(modelo, ageOn(range.from, reference))).toEqual(matchClassroomForAge(modelo, age));
   }
   const leap = birthRangeForAges("2024-02-29", 1, 1);
   expect(ageOn(leap.from, "2024-02-29")).toBe(1);
   expect(ageOn(leap.to, "2024-02-29")).toBe(1);
+});
+
+test("cada edição distribui pela própria faixa, inclusive nos limites, e não escolhe entre turmas sobrepostas", () => {
+  const cinco = { id: "cinco", name: "5 anos", minAge: 5, maxAge: 5 };
+  const seisSete = { id: "seis-sete", name: "6 e 7 anos", minAge: 6, maxAge: 7 };
+  const estagio = { id: "estagio", name: "Estágio", minAge: 13, maxAge: 15 };
+  const edicaoNova = [cinco, seisSete, estagio];
+  const edicaoAntiga = [{ id: "quatro", name: "4 e 5 anos", minAge: 4, maxAge: 5 }];
+  expect(matchClassroomForAge(edicaoNova, 5)).toEqual({ ok: true, classroom: cinco });
+  expect(matchClassroomForAge(edicaoNova, 4)).toMatchObject({ ok: false, reason: "none" });
+  expect(matchClassroomForAge(edicaoNova, 6)).toEqual({ ok: true, classroom: seisSete });
+  expect(matchClassroomForAge(edicaoNova, 7)).toEqual({ ok: true, classroom: seisSete });
+  expect(matchClassroomForAge(edicaoNova, 13)).toEqual({ ok: true, classroom: estagio });
+  expect(matchClassroomForAge(edicaoNova, 15)).toEqual({ ok: true, classroom: estagio });
+  expect(matchClassroomForAge(edicaoNova, 16)).toMatchObject({ ok: false, reason: "none" });
+  expect(classroomPlacementMessage(4, { ok: false, reason: "none", classrooms: [] })).toBe("Não há turma para 4 anos na data da edição.");
+  expect(classroomPlacementMessage(1, { ok: false, reason: "none", classrooms: [] })).toBe("Não há turma para 1 ano na data da edição.");
+  expect(matchClassroomForAge(edicaoAntiga, 4)).toMatchObject({ ok: true, classroom: { id: "quatro" } });
+  expect(matchClassroomForAge(edicaoAntiga, 5)).toMatchObject({ ok: true, classroom: { id: "quatro" } });
+  expect(matchClassroomForAge(edicaoAntiga, 6)).toMatchObject({ ok: false, reason: "none" });
+  expect(ageFitsClassroom(5, { minAge: null, maxAge: 5 })).toBe(false);
+  expect(matchClassroomForAge([{ id: "sem", name: "Sem faixa", minAge: null, maxAge: null }], 5)).toMatchObject({ ok: false, reason: "none" });
+  const sobrepostas = [cinco, { id: "infantil", name: "Infantil", minAge: 5, maxAge: 6 }];
+  const conflito = matchClassroomForAge(sobrepostas, 5);
+  expect(conflito).toMatchObject({ ok: false, reason: "conflict" });
+  if (!conflito.ok) expect(classroomPlacementMessage(5, conflito)).toBe("Há mais de uma turma compatível com 5 anos na data da edição: 5 anos, Infantil. Ajuste as faixas antes de continuar.");
+  expect(assignClassroomForAge(edicaoNova, 5, "all")).toEqual({ ok: true, classroom: cinco });
+  expect(assignClassroomForAge(edicaoNova, 5, ["seis-sete"])).toEqual({ ok: false, message: "A idade na data da edição não corresponde à sua abrangência." });
+  expect(assignClassroomForAge(sobrepostas, 5, ["cinco"]).ok).toBe(false);
+  const turmas = [
+    { id: "cinco", name: "5 anos", ageGroup: "5" },
+    { id: "seis", name: "6 anos", ageGroup: "6" },
+    { id: "estagio", name: "Estágio", ageGroup: "estagio" },
+  ];
+  expect(classroomsByLabel(turmas, "5").map((turma) => turma.id)).toEqual(["cinco"]);
+  expect(classroomsByLabel(turmas, "6 anos").map((turma) => turma.id)).toEqual(["seis"]);
+  expect(classroomsByLabel(turmas, "Estágio").map((turma) => turma.id)).toEqual(["estagio"]);
+  expect(classroomsByLabel(turmas, "4-5")).toEqual([]);
+  expect(classroomsByLabel(turmas, "13")).toEqual([]);
 });
 
 test("duplicate warning does not treat different children with the same birthday as the same person", () => {
@@ -114,6 +139,16 @@ test("inter-sector tasks stay pending and only the executing side reopens them",
   expect(taskStartsPending({ creatorRole: "CLASS_COORDINATOR", creatorTeamId: null, creatorClassroomId: "room", targetTeamId: "kitchen", targetClassroomId: null })).toBe(true);
   expect(taskStartsPending({ creatorRole: "CLASS_COORDINATOR", creatorTeamId: null, creatorClassroomId: "room", targetTeamId: null, targetClassroomId: "room" })).toBe(false);
   expect(taskStartsPending({ creatorRole: "COORDINATION", creatorTeamId: null, creatorClassroomId: null, targetTeamId: "kitchen", targetClassroomId: null })).toBe(false);
+  expect(taskStartsPending({
+    creatorRole: "OPERATIONAL", creatorTeamId: null, creatorClassroomId: null,
+    creatorTeamIds: ["recreation"], creatorClassroomIds: ["room-10"],
+    targetTeamId: null, targetClassroomId: "room-10",
+  })).toBe(false);
+  expect(taskStartsPending({
+    creatorRole: "OPERATIONAL", creatorTeamId: null, creatorClassroomId: null,
+    creatorTeamIds: ["recreation"], creatorClassroomIds: ["room-10"],
+    targetTeamId: "kitchen", targetClassroomId: null,
+  })).toBe(true);
   expect(executesTask({ role: "KITCHEN", teamId: "kitchen", classroomId: null }, { targetTeamId: "kitchen", targetClassroomId: null })).toBe(true);
   expect(executesTask({ role: "CLASS_COORDINATOR", teamId: null, classroomId: "room" }, { targetTeamId: "kitchen", targetClassroomId: null })).toBe(false);
   expect(canCancelTask({ userId: "author", role: "CLASS_COORDINATOR" }, { createdById: "author" })).toBe(true);

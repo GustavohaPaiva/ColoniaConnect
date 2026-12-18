@@ -80,13 +80,6 @@ export function obterResumo(edicaoId: string) {
   return requisitar<Record<string, unknown>>(`/editions/${edicaoId}/summary`);
 }
 
-export function criarEstrutura(edicaoId: string) {
-  return requisitar(`/editions/${edicaoId}/structure`, {
-    method: "POST",
-    body: {},
-  });
-}
-
 export function atualizarReferencia(
   edicaoId: string,
   ageReferenceDate: string,
@@ -110,9 +103,9 @@ export function preverEncerramento(edicaoId: string) {
   );
 }
 
-export function encerrarEdicao(edicaoId: string, justification: string) {
+export function encerrarEdicao(edicaoId: string) {
   return requisitar(`/editions/${edicaoId}/close`, {
     method: "POST",
-    body: { justification },
+    body: { confirmation: "ENCERRAR" },
   });
 }

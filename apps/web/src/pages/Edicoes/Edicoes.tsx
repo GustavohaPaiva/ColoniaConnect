@@ -13,17 +13,18 @@ import { ModalNovaEdicao } from "./components/ModalNovaEdicao";
 import type { EdicaoResumo } from "./edicoes.types";
 import { useEdicoes } from "./hooks/useEdicoes";
 
-type PropriedadesEdicoes = PropriedadesPagina & {
-  aoAtualizarSessao?: () => Promise<unknown>;
+type PropriedadesEdicoes = Omit<PropriedadesPagina, "edicao"> & {
+  edicao: PropriedadesPagina["edicao"] | null;
+  coordenacaoGeral?: boolean;
 };
 
-export function Edicoes({ edicao, edicoes = [], aoEscolherEdicao, aoAtualizarSessao }: PropriedadesEdicoes) {
-  return <TelaEdicoes key={edicao.id} edicao={edicao} edicoes={edicoes} aoEscolherEdicao={aoEscolherEdicao} aoAtualizarSessao={aoAtualizarSessao} />;
+export function Edicoes({ edicao, edicoes = [], coordenacaoGeral = false, aoEscolherEdicao, aoAtualizarSessao, aoAvisar }: PropriedadesEdicoes) {
+  return <TelaEdicoes key={edicao?.id ?? "sem-edicao"} edicao={edicao} edicoes={edicoes} coordenacaoGeral={coordenacaoGeral} aoEscolherEdicao={aoEscolherEdicao} aoAtualizarSessao={aoAtualizarSessao} aoAvisar={aoAvisar} />;
 }
 
-function TelaEdicoes({ edicao, edicoes = [], aoEscolherEdicao, aoAtualizarSessao }: Pick<PropriedadesEdicoes, "edicao" | "edicoes" | "aoEscolherEdicao" | "aoAtualizarSessao">) {
+function TelaEdicoes({ edicao, edicoes = [], coordenacaoGeral = false, aoEscolherEdicao, aoAtualizarSessao, aoAvisar }: Pick<PropriedadesEdicoes, "edicao" | "edicoes" | "coordenacaoGeral" | "aoEscolherEdicao" | "aoAtualizarSessao" | "aoAvisar">) {
   const idsNaSessao = new Set(edicoes.map((item) => item.id));
-  const tela = useEdicoes(edicao);
+  const tela = useEdicoes(edicao, coordenacaoGeral);
   const botaoNovo = useRef<HTMLButtonElement>(null);
   const fichaAnterior = useRef(tela.edicaoFichaId);
   const [sessaoPendente, setSessaoPendente] = useState(false);
@@ -78,8 +79,10 @@ function TelaEdicoes({ edicao, edicoes = [], aoEscolherEdicao, aoAtualizarSessao
       <>
         <DetalheEdicao
           edicao={edicao}
+          edicoes={edicoes}
           edicaoFichaId={tela.edicaoFichaId}
           podeUsar={idsNaSessao.has(tela.edicaoFichaId)}
+          aoAvisar={aoAvisar}
           aoVoltar={tela.fecharFicha}
           aoUsar={(id) => aoEscolherEdicao?.(id)}
           aoAtualizarSessao={atualizarSessao}
@@ -96,7 +99,7 @@ function TelaEdicoes({ edicao, edicoes = [], aoEscolherEdicao, aoAtualizarSessao
       <CartaoApresentacao
         total={tela.itens.length}
         carregando={tela.carregando || sessaoPendente}
-        podeCriar
+        podeCriar={tela.podeCriar}
         aoCriar={tela.abrirModal}
         botaoRef={botaoNovo}
       />
@@ -108,8 +111,9 @@ function TelaEdicoes({ edicao, edicoes = [], aoEscolherEdicao, aoAtualizarSessao
               <li key={item.id}>
                 <CartaoEdicao
                   edicao={item}
-                  edicaoEmUsoId={edicao.id}
+                  edicaoEmUsoId={edicao?.id ?? ""}
                   podeUsar={idsNaSessao.has(item.id)}
+                  podeExcluir={tela.podeExcluir}
                   aoAbrir={tela.abrirFicha}
                   aoUsar={(id) => {
                     aoEscolherEdicao?.(id);
