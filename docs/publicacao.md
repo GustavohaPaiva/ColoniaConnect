@@ -1,6 +1,6 @@
 # Publicação
 
-Atualizado em 18/12/2026, na publicação. A migration `20261218180000_edition_close_and_access_authority` já estava registrada no banco oficial às 19:54:40 UTC, com as três contas de coordenação marcadas e os quatro acessos preservados. `prisma migrate deploy`, com `sslmode=verify-full`, confirmou que não havia outra migration pendente e não reaplicou nenhuma. Um backup lógico do schema `colonia` foi gravado antes do ajuste da edição 2027. Esse ajuste ainda não foi feito no banco oficial.
+Atualizado em 18/12/2026, depois da publicação do commit `11eecb6`. A migration `20261218180000_edition_close_and_access_authority` já estava registrada no banco oficial às 19:54:40 UTC. `prisma migrate deploy`, com `sslmode=verify-full`, confirmou que não havia outra migration pendente. O backup lógico do schema `colonia` foi restaurado num Postgres local e o ajuste da edição 2027 foi ensaiado nele. Em seguida, a mesma alteração foi confirmada no banco oficial, só na edição 2027: a turma "5 anos" ficou na faixa 5–5, a equipe Financeiro foi removida sem dependências e as 53 matrículas permaneceram. O módulo financeiro, os lançamentos, as crianças e os acessos não foram apagados.
 
 ## Onde o sistema está hospedado
 
