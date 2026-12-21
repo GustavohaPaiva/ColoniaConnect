@@ -1,4 +1,4 @@
-import { EDITION_YEAR_MAX, EDITION_YEAR_MIN, isWeekendDate, parseIsoDate, utcDate } from "@colonia/shared";
+import { EDITION_YEAR_MAX, EDITION_YEAR_MIN, parseIsoDate, utcDate } from "@colonia/shared";
 
 const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"] as const;
 const SEMANA_CURTA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"] as const;
@@ -47,8 +47,7 @@ export function rotuloDataCompleta(iso: string) {
 
 export function podeSelecionarDia(iso: string, anoEdicao: number) {
   if (!parseIsoDate(iso)) return false;
-  if (Number(iso.slice(0, 4)) !== anoEdicao) return false;
-  return isWeekendDate(iso);
+  return Number(iso.slice(0, 4)) === anoEdicao;
 }
 
 export function celulasDoMesNoAno(ano: number, mes: number) {

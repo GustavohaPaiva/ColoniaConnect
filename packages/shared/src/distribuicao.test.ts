@@ -5,7 +5,10 @@ import {
   planActivation,
   planDistribution,
   planParticipationChange,
+  planRosterSave,
   rosterByDestination,
+  rosterRevision,
+  rosterSaveSchema,
   type DestinationState,
   type ParticipationRecord,
   type VolunteerIdentity,
@@ -348,4 +351,80 @@ test("os indicadores contam pessoas distintas e isolam a edição", () => {
   expect(lista.find((item) => item.id === sala)?.roster.map((membro) => membro.fullName)).toEqual(["Carla Nunes"]);
   expect(lista.find((item) => item.id === cozinha)).toBeUndefined();
   expect(lista.find((item) => item.id === recreacao)?.coordinator).toBeNull();
+});
+
+test("o lote do destino grava funções diferentes, reativa e exige substituição explícita", () => {
+  expect(rosterSaveSchema.safeParse({
+    members: [{ volunteerId: ana, participationFunction: "COORDINATOR" }, { volunteerId: bruno, participationFunction: "COORDINATOR" }],
+    expectedRevision: "vazio",
+  }).success).toBe(false);
+  const destino = { kind: "team" as const, id: cozinha };
+  const vazio = rosterRevision([], destino, edicao);
+  expect(vazio).toBe("vazio");
+  const dez = Array.from({ length: 10 }, (_, indice) => ({
+    volunteerId: `aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa${String(indice).padStart(2, "0")}`,
+    participationFunction: indice === 0 ? "COORDINATOR" as const : (["SUPPORT", "MONITOR", "VOLUNTEER"] as const)[(indice - 1) % 3]!,
+  }));
+  const voluntariosDez = dez.map((item, indice) => ({ id: item.volunteerId, fullName: `Pessoa ${indice + 1} Lote` }));
+  const lote = planRosterSave({
+    editionId: edicao,
+    destination: destino,
+    members: dez,
+    expectedRevision: vazio,
+  }, { destinations: destinos, participations: [], volunteers: voluntariosDez });
+  expect(lote).toMatchObject({ ok: true });
+  if (lote.ok) {
+    expect(lote.writes).toHaveLength(10);
+    expect(lote.writes.filter((item) => item.kind === "create" && item.participationFunction === "COORDINATOR")).toHaveLength(1);
+  }
+
+  const brunoRemovido = linha({
+    id: participacaoBruno,
+    volunteerId: bruno,
+    volunteerName: "Bruno Costa",
+    participationFunction: "VOLUNTEER",
+    teamId: cozinha,
+    active: false,
+  });
+  const revisao = rosterRevision([anaCozinha, brunoRemovido], destino, edicao);
+  expect(revisao.length).toBeLessThan(32);
+  expect(revisao).not.toBe("vazio");
+  const semTroca = planRosterSave({
+    editionId: edicao,
+    destination: destino,
+    members: [
+      { volunteerId: bruno, participationFunction: "COORDINATOR" },
+      { volunteerId: carla, participationFunction: "MONITOR" },
+    ],
+    expectedRevision: revisao,
+  }, { destinations: destinos, participations: [anaCozinha, brunoRemovido], volunteers: voluntarios });
+  expect(semTroca).toMatchObject({ ok: false, status: 409 });
+
+  const troca = planRosterSave({
+    editionId: edicao,
+    destination: destino,
+    members: [
+      { volunteerId: ana, participationFunction: "SUPPORT" },
+      { volunteerId: bruno, participationFunction: "COORDINATOR" },
+      { volunteerId: carla, participationFunction: "MONITOR" },
+    ],
+    replacement: { participationId: participacaoAna, participationFunction: "SUPPORT" },
+    expectedRevision: revisao,
+  }, { destinations: destinos, participations: [anaCozinha, brunoRemovido], volunteers: voluntarios });
+  expect(troca).toEqual({
+    ok: true,
+    writes: [
+      { kind: "replace-function", participationId: participacaoAna, participationFunction: "SUPPORT" },
+      { kind: "create", volunteerId: carla, participationFunction: "MONITOR", classroomId: null, teamId: cozinha },
+      { kind: "reactivate", participationId: participacaoBruno, participationFunction: "COORDINATOR" },
+    ],
+  });
+
+  const conflito = planRosterSave({
+    editionId: edicao,
+    destination: destino,
+    members: [{ volunteerId: ana, participationFunction: "COORDINATOR" }],
+    expectedRevision: "vazio",
+  }, { destinations: destinos, participations: [anaCozinha], volunteers: voluntarios });
+  expect(conflito).toMatchObject({ ok: false, status: 409, message: expect.stringMatching(/outra pessoa/) });
 });

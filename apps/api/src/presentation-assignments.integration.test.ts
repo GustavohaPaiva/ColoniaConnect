@@ -44,7 +44,7 @@ integration("presentation assignments stay inside the edition and the coordinati
     await concederAcessoDePapel(db, elsewhere.id, coordination.volunteerId, "COORDINATION");
     await montarEstruturaDeTeste(db, edition.id);
     await montarEstruturaDeTeste(db, elsewhere.id);
-    expect((await send("PUT", `editions/${edition.id}/operating-days`, coord, { dates: ["2027-01-09", "2027-01-10", "2027-01-17"] })).statusCode).toBe(200);
+    expect((await send("PUT", `editions/${edition.id}/operating-days`, coord, { dates: ["2027-01-09", "2027-01-10", "2027-01-12", "2027-01-17"] })).statusCode).toBe(200);
     const room = (editionId: string, ageGroup: string) => db.classroom.findFirstOrThrow({ where: { editionId, ageGroup } });
     const six = await room(edition.id, "6");
     const ten = await room(edition.id, "10");
@@ -66,6 +66,7 @@ integration("presentation assignments stay inside the edition and the coordinati
     expect((await send("POST", base, coord, { date: "2027-01-10", kind: "THEATER", classroomId: eleven.id })).statusCode).toBe(201);
     expect((await send("POST", base, coord, { date: "2027-01-10", kind: "MUSIC", classroomId: six.id, freeResponsible: "Ana Souza" })).statusCode).toBe(400);
     expect((await send("POST", base, coord, { date: "2027-01-11", kind: "MUSIC", classroomId: six.id })).statusCode).toBe(400);
+    expect((await send("POST", base, coord, { date: "2027-01-12", kind: "MUSIC", classroomId: six.id })).statusCode).toBe(400);
     expect((await send("POST", base, coord, { date: "2027-01-10", kind: "MUSIC", classroomId: foreign.id })).statusCode).toBe(400);
 
     expect((await send("POST", base, coord, { date: "2027-01-09", kind: "PRAYER", prayerMoment: "AFTERNOON_SNACK", classroomId: twelve.id, freeResponsible: "Ana Souza" })).statusCode).toBe(400);

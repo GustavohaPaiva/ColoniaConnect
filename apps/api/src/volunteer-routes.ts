@@ -1,11 +1,14 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
-  isoDate, normalizeName, volunteerDuplicateReasons, volunteerPreviewSchema, volunteerProfileSchema, volunteerRegistryQuerySchema,
+  hasGrant, isoDate, normalizeName, volunteerDuplicateReasons, volunteerPreviewSchema, volunteerProfileSchema, volunteerRegistryQuerySchema,
 } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import type { createAccess } from "./access.js";
+import { resolverAcesso } from "./acesso-edicao.js";
 import { HttpError, readInput } from "./http.js";
+import { impedimentosExclusaoVoluntario, mensagemExclusaoVoluntario } from "./volunteer-deletion.js";
+import { listVolunteerRegistry } from "./volunteer-registry.js";
 
 type Historico = {
   edition: { id: string; name: string; year: number; status: "DRAFT" | "ACTIVE" | "CLOSED" };
@@ -33,10 +36,25 @@ function historicoDoVoluntario(volunteer: {
     teamName: item.team?.name ?? null,
     classroomName: item.classroom?.name ?? null,
   }));
-  const repetida = (item: Historico) => atribuicoes.some((atual) => atual.edition.id === item.edition.id && atual.role === item.role && atual.teamName === item.teamName && atual.classroomName === item.classroomName && atual.active === item.active);
-  return [...atribuicoes, ...participacoes.filter((item) => !repetida(item))].sort((esquerda, direita) => direita.edition.year - esquerda.edition.year || esquerda.edition.name.localeCompare(direita.edition.name, "pt-BR"));
+  const mesmoDestino = (esquerda: Historico, direita: Historico) =>
+    esquerda.edition.id === direita.edition.id
+    && esquerda.teamName === direita.teamName
+    && esquerda.classroomName === direita.classroomName;
+  const atribuicoesSemParticipacao = atribuicoes.filter((item) => !participacoes.some((atual) => mesmoDestino(item, atual)));
+  return [...atribuicoesSemParticipacao, ...participacoes].sort((esquerda, direita) => direita.edition.year - esquerda.edition.year || esquerda.edition.name.localeCompare(direita.edition.name, "pt-BR") || (esquerda.classroomName ?? esquerda.teamName ?? "").localeCompare(direita.classroomName ?? direita.teamName ?? "", "pt-BR"));
 }
-import { listVolunteerRegistry } from "./volunteer-registry.js";
+
+async function historicoVisivel(db: PrismaClient, volunteerId: string, historico: Historico[]) {
+  const visiveis: Historico[] = [];
+  for (const item of historico) {
+    const entrada = await resolverAcesso(db, volunteerId, item.edition.id);
+    if (!entrada) continue;
+    if (entrada.edition.status === "CLOSED" && !hasGrant(entrada.grants, "edition:read-closed")) continue;
+    if (entrada.role !== "COORDINATION" && !hasGrant(entrada.grants, "volunteers:read")) continue;
+    visiveis.push(item);
+  }
+  return visiveis;
+}
 
 type Access = ReturnType<typeof createAccess>;
 
@@ -46,8 +64,8 @@ export function registerVolunteers(app: FastifyInstance, db: PrismaClient, acces
   }
 
   app.get("/api/v1/volunteers", async (request, reply) => {
-    if (!await requireVolunteers(request, reply, "volunteers:read")) return;
     const query = readInput(volunteerRegistryQuerySchema, request.query);
+    if (!await access.requireEdition(request, reply, query.editionId, "volunteers:read", false)) return;
     return listVolunteerRegistry(db, query);
   });
 
@@ -104,7 +122,8 @@ export function registerVolunteers(app: FastifyInstance, db: PrismaClient, acces
   });
 
   app.get("/api/v1/volunteers/:volunteerId", async (request, reply) => {
-    if (!await requireVolunteers(request, reply, "volunteers:read")) return;
+    const actor = await requireVolunteers(request, reply, "volunteers:read");
+    if (!actor) return;
     const { volunteerId } = readInput(z.object({ volunteerId: z.uuid() }), request.params);
     const volunteer = await db.volunteer.findUnique({
       where: { id: volunteerId },
@@ -142,7 +161,34 @@ export function registerVolunteers(app: FastifyInstance, db: PrismaClient, acces
         ? { fullName: volunteer.emergencyName, relationship: volunteer.emergencyRelationship, phone: volunteer.emergencyPhone }
         : null,
       createdAt: volunteer.createdAt ? volunteer.createdAt.toISOString() : null,
-      participations: historicoDoVoluntario(volunteer),
+      participations: await historicoVisivel(db, actor.volunteerId, historicoDoVoluntario(volunteer)),
     };
+  });
+
+  app.get("/api/v1/volunteers/:volunteerId/deletion", async (request, reply) => {
+    const actor = await access.requireCoordination(request, reply);
+    if (!actor) return;
+    const { volunteerId } = readInput(z.object({ volunteerId: z.uuid() }), request.params);
+    const resultado = await impedimentosExclusaoVoluntario(db, volunteerId, actor.volunteerId);
+    if (!resultado.found) throw new HttpError(404, "Voluntário não encontrado.");
+    return { allowed: resultado.allowed, reasons: resultado.reasons };
+  });
+
+  app.delete("/api/v1/volunteers/:volunteerId", async (request, reply) => {
+    const actor = await access.requireCoordination(request, reply);
+    if (!actor) return;
+    const { volunteerId } = readInput(z.object({ volunteerId: z.uuid() }), request.params);
+    await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM colonia.volunteers WHERE id = ${volunteerId}::uuid FOR UPDATE`;
+      const resultado = await impedimentosExclusaoVoluntario(tx, volunteerId, actor.volunteerId);
+      if (!resultado.found) throw new HttpError(404, "Voluntário não encontrado.");
+      const motivo = mensagemExclusaoVoluntario(resultado.reasons);
+      if (motivo) throw new HttpError(409, motivo);
+      await tx.volunteer.delete({ where: { id: volunteerId } });
+      await tx.auditLog.create({
+        data: { actorId: actor.userId, action: "volunteer.deleted", targetId: volunteerId },
+      });
+    });
+    return reply.code(204).send();
   });
 }

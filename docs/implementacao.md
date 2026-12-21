@@ -1,6 +1,6 @@
 # Implementação do ColôniaConnect
 
-Atualizado em 18/12/2026. Este arquivo descreve o que o código faz hoje. Uma tela no Figma não comprova funcionamento.
+Atualizado em 21/12/2026. Este arquivo descreve o que o código faz hoje. Uma tela no Figma não comprova funcionamento.
 
 ## Requisito confirmado
 
@@ -8,7 +8,7 @@ As decisões D-13 a D-77 do registro e as regras deste pedido estão refletidas 
 
 ## Funcionalidade implementada
 
-- Login e logout por usuário e senha, sessão de 8 horas, identificação em `/api/v1/auth/me` e troca de senha.
+- Login e logout por usuário e senha, sessão de 8 horas, identificação em `/api/v1/auth/me` e troca de senha. O botão Sair fica no rodapé da navegação.
 - Redefinição pela coordenação geral na tela Equipe. A senha temporária aparece uma vez, todas as sessões da conta são apagadas e o próximo login exige troca antes de qualquer outra função.
 - Pessoa e conta são registros diferentes. Monitor não recebe usuário. Os acessos são coordenação geral, coordenador de turma, cozinha, compras, recreação e financeiro.
 - Criança permanente, inscrição por edição, idade em `age_reference_date` (16/01/2027 na edição de referência), turmas de 4–5 até Estágio 13–15, limite de 20, fila pela ordem original, reserva manual e recusa que cancela só a inscrição da edição.
@@ -21,6 +21,13 @@ As decisões D-13 a D-77 do registro e as regras deste pedido estão refletidas 
 - Compra gera uma saída. Estorno cria lançamento oposto e preserva o original. Apoio prometido não entra no saldo.
 - Relatórios em planilha e PDF. Encerramento com justificativa, sem reabertura.
 - Permissões individuais por edição, conferidas no servidor a cada requisição. A coordenação geral com acesso ativo na edição tem o catálogo completo sem registro editável. Os demais recebem só o que foi gravado. O cargo permanente `general_coordination` não abre outra edição nem uma edição encerrada; ele permite criar a próxima. O detalhe está em [Permissões](permissoes.md) e a ordem de publicação em [Publicação](publicacao.md).
+- Dias da edição: qualquer dia da semana pode entrar no calendário. Segunda a sexta são preparação e aceitam cronograma. Sábado e domingo têm a operação completa. Chamada, presença da equipe, visitantes, diário, cardápio, cozinha, apresentações e relatórios operacionais recusam dia útil. A leitura histórica de uma chamada antiga em dia útil continua disponível.
+- Organização da edição em seções recolhíveis. A lista operacional mostra só turmas e equipes ativas. Turma ou equipe com matrícula, participação ou histórico não é excluída; pode ser desativada e reativada. A exclusão da edição vazia remove o acesso de coordenação criado com ela e recusa qualquer vínculo restante, inclusive participação, permissão e nota de voluntário.
+- Distribuição pelos cards da turma ou da equipe. O salvamento em lote aceita funções diferentes, exige substituição explícita do coordenador e usa revisão para recusar alteração simultânea. A distribuição não cria conta nem permissão.
+- Contas e permissões por edição: criar acesso, copiar concessões só de acesso ativo, respeitar o teto do delegado e isolar cada edição. A gravação das permissões trava o acesso e registra a auditoria na mesma transação.
+- Ficha da criança: histórico de ocorrências só sai com `occurrences:read` na turma e na edição. Sem essa permissão, a API nem lê o texto da ocorrência.
+- Ficha do voluntário: observações usam `volunteers:read` e `volunteers:write`. Ocorrências de voluntário ficam só com a coordenação geral que tenha acesso `COORDINATION` na edição. Os dois tipos compartilham `volunteer_notes` e permanecem separados na leitura. A auditoria guarda identificadores, sem título nem texto.
+- Exclusão de voluntário só ocorre sem conta, vínculo ou histórico. Observação, ocorrência, presença, participação e auditoria impedem a exclusão e permanecem no banco.
 
 ## Funcionalidade verificada
 
@@ -38,17 +45,23 @@ No Postgres local isolado `colonia_permissoes` (`127.0.0.1:55432`), em 17/12/202
 - `npm test` com `TEST_DATABASE_URL` aprovou 35 arquivos. O TypeScript da raiz e de `apps/web` compilou sem erro.
 - A prova visual da matriz na turma referia-se à tela de coordenação removida em seguida e não descreve a interface atual. Em 18/12/2026, a leitura do banco remoto mostrou as migrações até `20261217203000_classroom_team_active` já registradas. A pendente é a do encerramento.
 
+No Postgres local isolado (`127.0.0.1:55432`), em 21/12/2026:
+
+- `npm test` com `TEST_DATABASE_URL` aprovou 56 arquivos e 202 testes, inclusive dias preparatórios, distribuição, permissões e a etapa de ocorrências e voluntários.
+- `npm run build` concluiu a verificação de tipos e o build de produção da interface.
+- A leitura do banco remoto, só com SELECT, mostrou as migrações até `20261218180000_edition_close_and_access_authority`. Pendentes: `20261221120000_volunteer_notes_and_history` e `20261221130000_staff_attendance_change_fks`.
+
 Correções desta validação: a compatibilidade com a matriz antiga só vale para a ausência confirmada de `colonia.edition_permissions`; a cópia da migração não amplia quem já tem seleção; pedido de tarefa entre setores nasce pendente e a execução continua no alcance gravado; delegado não altera conta de coordenação nem cria outra coordenação; matrícula fora da turma responde 403; o relatório de ocorrências recorta as turmas de `occurrences:read`. A tela e as rotas que escolhiam o coordenador da turma foram removidas depois dessa validação.
 
 ## Pendência
 
-- Tela de configuração da edição, para conceder módulos a cozinha, compras, recreação e financeiro criados depois da migração. Fora desta entrega.
-- Publicação da migração `20261218180000_edition_close_and_access_authority` antes da API nova, na ordem de [Publicação](publicacao.md). As três migrações anteriores desta série já estão no banco remoto.
+- Publicação das migrações `20261221120000_volunteer_notes_and_history` e `20261221130000_staff_attendance_change_fks` antes da API nova, na ordem de [Publicação](publicacao.md). As migrações até o encerramento já estão no banco remoto.
+- O código desta rodada ainda não foi commitado nem enviado.
 - Provedor de IA, quando houver decisão de contratação. O endpoint de assistência já existe e hoje informa indisponibilidade.
 - Critério automático entre cor e gravidade. O aviso é um campo próprio, marcado por quem registra.
 - Conflito entre dois setores no mesmo recurso é só sinalizado. Não há precedência inventada.
 - Comprovante e logo são opcionais na API. A tela atual ainda não envia o arquivo.
-- O ajuste da edição 2027 é um passo separado, depois da publicação do código. O script `scripts/ajustar-edicao-2027.ts` só grava em Postgres local. A turma "5 anos" do banco remoto ainda está em 4–5, com uma matrícula confirmada de 5 anos na data de referência, e a equipe Financeiro não tem dependências. O procedimento está em [Publicação](publicacao.md).
+- O ajuste da edição 2027 já foi confirmado no banco oficial em 18/12/2026. O script local permanece só para ensaio em Postgres local.
 
 ## Decisão adiada
 

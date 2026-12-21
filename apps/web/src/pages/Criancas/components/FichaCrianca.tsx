@@ -36,6 +36,22 @@ function telefone(valor: string) {
   return valor;
 }
 
+function dataHora(valor: string) {
+  return new Intl.DateTimeFormat("pt-BR", {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone: "America/Sao_Paulo",
+  }).format(new Date(valor));
+}
+
+function motivoSemMatricula(status: string | null) {
+  if (!status) return "É preciso matrícula confirmada nesta edição para registrar uma ocorrência.";
+  if (status === "WAITLISTED") return "A matrícula desta edição ainda está na fila. Confirme a matrícula para registrar uma ocorrência.";
+  if (status === "RESERVED") return "A vaga desta edição ainda está reservada. Confirme a matrícula para registrar uma ocorrência.";
+  if (status === "CANCELLED") return "A matrícula desta edição foi cancelada. É preciso matrícula confirmada para registrar uma ocorrência.";
+  return "É preciso matrícula confirmada nesta edição para registrar uma ocorrência.";
+}
+
 function situacao(valor: string): SituacaoCartao | null {
   if (
     valor === "NONE" ||
@@ -113,6 +129,7 @@ export function FichaCrianca({
   podeExcluir,
   podeConfirmar,
   podeRegistrar,
+  podeLerOcorrencias,
   aoVoltar,
   aoAtualizar,
   aoExcluir,
@@ -125,6 +142,7 @@ export function FichaCrianca({
   podeExcluir: boolean;
   podeConfirmar: boolean;
   podeRegistrar: boolean;
+  podeLerOcorrencias: boolean;
   aoVoltar: () => void;
   aoAtualizar: () => void;
   aoExcluir: (nome: string) => void;
@@ -140,22 +158,25 @@ export function FichaCrianca({
     (item) => item.edition.id === edicao.id,
   );
   const chaveSituacao = matricula ? situacao(matricula.status) : null;
-  const ocorrencias =
-    detalhe?.history.flatMap((item) =>
+  const ocorrencias = podeLerOcorrencias
+    ? (detalhe?.history.flatMap((item) =>
       item.occurrences.map((ocorrencia) => ({
         ...ocorrencia,
         edicao: `${item.edition.name} ${item.edition.year}`,
       })),
-    ) ?? [];
+    ) ?? []).sort((esquerda, direita) => direita.createdAt.localeCompare(esquerda.createdAt))
+    : [];
   const endereco = detalhe?.address;
   const temEndereco = Boolean(
     endereco && (endereco.street || endereco.neighborhood || endereco.number),
   );
   const podeConfirmarMatricula = podeConfirmar && matricula?.status === "WAITLISTED";
-  const podeRegistrarOcorrencia =
-    podeRegistrar &&
-    matricula?.status === "CONFIRMED" &&
-    Boolean(matricula?.enrollmentId);
+  const matriculaConfirmada = matricula?.status === "CONFIRMED" && Boolean(matricula?.enrollmentId);
+  const podeRegistrarOcorrencia = podeRegistrar && matriculaConfirmada;
+  const mostrarBotaoOcorrencia = podeRegistrar && !editando;
+  const motivoOcorrencia = mostrarBotaoOcorrencia && !matriculaConfirmada
+    ? motivoSemMatricula(matricula?.status ?? null)
+    : "";
   const semCuidados = Boolean(
     detalhe &&
     !detalhe.restrictions.length &&
@@ -215,6 +236,25 @@ export function FichaCrianca({
           >
             <Pencil aria-hidden />
             Editar ficha
+          </Button>
+        ) : null}
+        {mostrarBotaoOcorrencia ? (
+          <Button
+            type="button"
+            className={cn(
+              "h-8 min-h-8 rounded-full px-3 text-xs",
+              cheia && "w-full",
+            )}
+            disabled={!podeRegistrarOcorrencia}
+            title={motivoOcorrencia || undefined}
+            onClick={() => {
+              if (!podeRegistrarOcorrencia) return;
+              setErroAcao("");
+              setModalOcorrencia(true);
+            }}
+          >
+            <ShieldAlert aria-hidden />
+            Registrar ocorrência
           </Button>
         ) : null}
       </>
@@ -278,6 +318,9 @@ export function FichaCrianca({
             <div className="mt-4 flex w-full flex-col gap-2 md:hidden">
               {acoesCabecalho(true)}
             </div>
+            {motivoOcorrencia ? (
+              <p className="mt-3 text-sm leading-relaxed text-[#526780]">{motivoOcorrencia}</p>
+            ) : null}
           </header>
           {aviso ? <Aviso>{aviso}</Aviso> : null}
           {erroAcao ? <Alerta>{erroAcao}</Alerta> : null}
@@ -475,24 +518,10 @@ export function FichaCrianca({
                 </p>
               )}
             </Secao>
+            {podeLerOcorrencias ? (
             <Secao
               icone={<ShieldAlert className="size-4" aria-hidden />}
               titulo="Ocorrências"
-              acao={
-                podeRegistrarOcorrencia && !editando ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-8 min-h-8 rounded-full px-3 text-xs"
-                    onClick={() => {
-                      setErroAcao("");
-                      setModalOcorrencia(true);
-                    }}
-                  >
-                    Registrar ocorrência
-                  </Button>
-                ) : null
-              }
             >
               {ocorrencias.length ? (
                 <ul className="grid gap-2">
@@ -511,8 +540,7 @@ export function FichaCrianca({
                       </p>
                       <p className="mt-1 text-[#526780]">{item.description}</p>
                       <p className="mt-1 text-xs text-[#7b8ea5]">
-                        {item.edicao} ·{" "}
-                        {formatarDataBrasileira(item.createdAt.slice(0, 10))}
+                        {item.edicao} · {dataHora(item.createdAt)}
                         {item.author ? ` · ${item.author}` : ""}
                         {item.alertCoordination ? " · Aviso à coordenação" : ""}
                       </p>
@@ -520,11 +548,12 @@ export function FichaCrianca({
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-muted-foreground">
-                  Nenhuma ocorrência registrada.
+                <p className="rounded-2xl border border-dashed border-[#d5e6f6] bg-[#f8fbfe] px-3 py-4 text-sm text-[#526780]">
+                  Nenhuma ocorrência registrada nesta ficha.
                 </p>
               )}
             </Secao>
+            ) : null}
           </div>
           {podeExcluir ? (
             <section className="rounded-[22px] border border-[#f0d0d3] bg-white p-4 shadow-[0_1px_2px_#18324b08] sm:p-5">

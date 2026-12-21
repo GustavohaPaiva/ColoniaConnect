@@ -1,14 +1,15 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
-  ageOn, assignClassroomForAge, assistSchema, childAddressSchema, childInputSchema, childPreviewSchema, childRegistryQuerySchema, duplicateReasons,
-  isoDate, medicationSchema, neuroInputSchema, normalizeName, personNameSchema, restrictionInputSchema,
+  ageOn, assignClassroomForAge, assistSchema, childAddressSchema, childInputSchema, childPreviewSchema, childRegistryQuerySchema, classroomFilter, duplicateReasons,
+  hasGrant, isoDate, medicationSchema, neuroInputSchema, normalizeName, personNameSchema, restrictionInputSchema,
   termSchema, volunteerSchema,
 } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import type { createAccess } from "./access.js";
 import { destinoVisivel, rosterDaEdicao } from "./atuacao.js";
 import { allows, classroomsOf } from "./alcance.js";
+import { resolverAcesso } from "./acesso-edicao.js";
 import { listChildRegistry } from "./child-registry.js";
 import { confirmChildEnrollment, deleteChild, editionClassrooms } from "./enrollment-flow.js";
 import { ehCoordenacaoAtiva } from "./concessoes.js";
@@ -81,6 +82,32 @@ async function enrollmentFor(db: PrismaClient, editionId: string, childId: strin
     where: { editionId, childId, ...(classroomId ? { classroomId } : {}) },
     include: { classroom: { select: { id: true, name: true, minAge: true, maxAge: true } } },
   });
+}
+
+type AlcanceOcorrencias = "all" | string[] | null;
+
+async function alcancesDeOcorrencias(db: PrismaClient, volunteerId: string, editionIds: readonly string[]) {
+  const mapa = new Map<string, AlcanceOcorrencias>();
+  for (const editionId of editionIds) {
+    const entrada = await resolverAcesso(db, volunteerId, editionId);
+    if (!entrada || !hasGrant(entrada.grants, "occurrences:read")) {
+      mapa.set(editionId, null);
+      continue;
+    }
+    mapa.set(editionId, classroomFilter(entrada.grants, "occurrences:read", {
+      classroomId: entrada.classroomId,
+      teamId: entrada.teamId,
+      classroomIds: entrada.classroomIds,
+      teamIds: entrada.teamIds,
+    }));
+  }
+  return mapa;
+}
+
+function ocorrenciaVisivel(alcance: AlcanceOcorrencias, classroomId: string | null) {
+  if (alcance == null) return false;
+  if (alcance === "all") return true;
+  return Boolean(classroomId && alcance.includes(classroomId));
 }
 
 export function registerPeople(app: FastifyInstance, db: PrismaClient, access: Access) {
@@ -278,10 +305,26 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
         guardians: { include: { guardian: true } },
         medications: { where: { removedAt: null }, orderBy: { createdAt: "asc" } },
         restrictions: { where: { removedAt: null }, include: { term: { select: { id: true, label: true } } } },
-        enrollments: { include: { edition: { select: { id: true, name: true, year: true } }, classroom: { select: { id: true, name: true } }, attendance: true, occurrences: { select: { id: true, type: true, level: true, status: true, alertCoordination: true, createdAt: true, description: true, author: { select: { volunteer: { select: { fullName: true } } } } } } }, orderBy: { edition: { year: "asc" } } },
+        enrollments: { include: { edition: { select: { id: true, name: true, year: true } }, classroom: { select: { id: true, name: true } }, attendance: true }, orderBy: { edition: { year: "asc" } } },
       },
     });
     if (!child) return reply.code(404).send({ message: "Criança não encontrada nesta edição." });
+    const historico = child.enrollments.filter((item) => registro || item.edition.id === editionId);
+    const alcances = await alcancesDeOcorrencias(db, scope.actor.volunteerId, historico.map((item) => item.edition.id));
+    const matriculasVisiveis = historico.filter((item) => ocorrenciaVisivel(alcances.get(item.edition.id) ?? null, item.classroom?.id ?? null)).map((item) => item.id);
+    const ocorrenciasVisiveis = matriculasVisiveis.length
+      ? await db.occurrence.findMany({
+        where: { enrollmentId: { in: matriculasVisiveis } },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, enrollmentId: true, type: true, level: true, status: true, alertCoordination: true, createdAt: true, description: true, author: { select: { volunteer: { select: { fullName: true } } } } },
+      })
+      : [];
+    const ocorrenciasPorMatricula = new Map<string, typeof ocorrenciasVisiveis>();
+    for (const occurrence of ocorrenciasVisiveis) {
+      const lista = ocorrenciasPorMatricula.get(occurrence.enrollmentId) ?? [];
+      lista.push(occurrence);
+      ocorrenciasPorMatricula.set(occurrence.enrollmentId, lista);
+    }
     return {
       id: child.id, fullName: child.fullName, birthDate: isoDate(child.birthDate),
       age: ageOn(isoDate(child.birthDate), isoDate(scope.edition.ageReferenceDate)),
@@ -294,24 +337,27 @@ export function registerPeople(app: FastifyInstance, db: PrismaClient, access: A
         phone: item.guardian.phone, secondaryPhone: item.guardian.secondaryPhone,
       })),
       medications: child.medications, restrictions: child.restrictions.map((item) => ({ ...item, label: item.term?.label ?? item.correctedText ?? item.originalText })),
-      history: child.enrollments.filter((item) => registro || item.edition.id === editionId).map((item) => ({
-        enrollmentId: item.id,
-        edition: item.edition,
-        classroomId: item.classroom?.id ?? null,
-        classroom: item.classroom?.name ?? null,
-        status: item.status,
-        attendance: item.attendance.filter((mark) => mark.status === "PRESENT").length,
-        occurrences: item.occurrences.map((occurrence) => ({
-          id: occurrence.id,
-          type: occurrence.type,
-          level: occurrence.level,
-          status: occurrence.status,
-          alertCoordination: occurrence.alertCoordination,
-          createdAt: occurrence.createdAt,
-          description: occurrence.description,
-          author: occurrence.author.volunteer.fullName,
-        })),
-      })),
+      history: historico.map((item) => {
+        const ocorrencias = (ocorrenciasPorMatricula.get(item.id) ?? []).map((occurrence) => ({
+            id: occurrence.id,
+            type: occurrence.type,
+            level: occurrence.level,
+            status: occurrence.status,
+            alertCoordination: occurrence.alertCoordination,
+            createdAt: occurrence.createdAt,
+            description: occurrence.description,
+            author: occurrence.author.volunteer.fullName,
+          }));
+        return {
+          enrollmentId: item.id,
+          edition: item.edition,
+          classroomId: item.classroom?.id ?? null,
+          classroom: item.classroom?.name ?? null,
+          status: item.status,
+          attendance: item.attendance.filter((mark) => mark.status === "PRESENT").length,
+          occurrences: ocorrencias,
+        };
+      }),
     };
   });
 

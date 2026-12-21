@@ -10,4 +10,5 @@ export type PropriedadesPagina = {
   aoEscolherEdicao?: (id: string) => void;
   aoAtualizarSessao?: () => Promise<unknown>;
   aoAvisar?: (texto: string) => void;
+  coordenacaoGeral?: boolean;
 };

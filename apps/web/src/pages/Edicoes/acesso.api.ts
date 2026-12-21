@@ -93,3 +93,12 @@ export function redefinirSenhaAcesso(edicaoId: string, volunteerId: string) {
     { method: "POST", body: {} },
   );
 }
+
+export type CopiaPermissaoOmitida = { permission: string; label: string; reason: string };
+
+export function preverCopiaPermissoes(edicaoId: string, corpo: { sourceVolunteerId: string; targetVolunteerId: string }) {
+  return requisitar<{ grants: PermissionGrant[]; omitted: CopiaPermissaoOmitida[] }>(
+    `/editions/${edicaoId}/access/copy-preview`,
+    { method: "POST", body: corpo },
+  );
+}

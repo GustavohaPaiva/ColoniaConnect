@@ -5,6 +5,7 @@ export * from "./permissions.js";
 export * from "./participation.js";
 export * from "./organizacao.js";
 export * from "./distribuicao.js";
+export * from "./copia-permissoes.js";
 import { defaultAgeReferenceDate, normalizeName, parseIsoDate, todayInSaoPaulo } from "./domain.js";
 
 export const usernameSchema = z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,64}$/,
@@ -421,6 +422,33 @@ export const occurrenceSchema = z.object({
   alertCoordination: z.boolean(),
   description: z.string().trim().min(5, "Descreva a ocorrência.").max(2000),
 }).strict();
+
+export const volunteerNoteKinds = ["OBSERVATION", "OCCURRENCE"] as const;
+export type VolunteerNoteKind = (typeof volunteerNoteKinds)[number];
+
+export const volunteerNoteSchema = z.object({
+  title: z.string().trim().min(3, "Informe o título.").max(140, "O título pode ter até 140 caracteres."),
+  description: z.string().trim().min(5, "Descreva o registro.").max(2000, "A descrição pode ter até 2000 caracteres."),
+}).strict();
+
+export type VolunteerNote = {
+  id: string;
+  kind: VolunteerNoteKind;
+  title: string;
+  description: string;
+  author: string;
+  createdAt: string;
+  edition: { id: string; name: string; year: number };
+};
+
+export type VolunteerNotePage = {
+  items: VolunteerNote[];
+};
+
+export type VolunteerDeletionPreview = {
+  allowed: boolean;
+  reasons: string[];
+};
 
 export const ledgerSchema = z.object({
   direction: z.enum(["IN", "OUT"]),

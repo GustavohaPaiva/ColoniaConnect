@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
-  coordinationGrants, grantCovers, grantError, mergeGrants, parseGrants, permissionCatalog, permissionGrantSchema, usernameSchema,
+  coordinationGrants, grantCovers, grantError, mergeGrants, parseGrants, permissionCatalog, permissionGrantSchema, rascunhoCopiaPermissoes, usernameSchema,
   type AccessLink, type PermissionGrant,
 } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
@@ -23,6 +23,10 @@ const criarAcessoSchema = z.object({
 const ativacaoSchema = z.object({ active: z.boolean() }).strict();
 const permissoesSchema = z.object({
   grants: z.array(permissionGrantSchema).max(permissionCatalog.length),
+}).strict();
+const copiaSchema = z.object({
+  sourceVolunteerId: z.uuid(),
+  targetVolunteerId: z.uuid(),
 }).strict();
 
 function vinculoDoEscopo(scope: Scope): AccessLink {
@@ -237,6 +241,42 @@ export function registerAccessAdmin(app: FastifyInstance, db: PrismaClient, acce
     };
   });
 
+  app.post("/api/v1/editions/:editionId/access/copy-preview", async (request, reply) => {
+    const { editionId } = readInput(editionParams, request.params);
+    const scope = await access.requireEditionCatalog(request, reply, editionId, "access:manage", false);
+    if (!scope) return;
+    const input = readInput(copiaSchema, request.body);
+    if (input.sourceVolunteerId === input.targetVolunteerId) {
+      throw new HttpError(400, "Escolha outra pessoa como modelo.");
+    }
+    const [origem, alvoPessoa, destinos, alvo] = await Promise.all([
+      db.volunteer.findUnique({
+        where: { id: input.sourceVolunteerId },
+        select: { id: true, editionAccess: { where: { editionId }, select: { kind: true, active: true } } },
+      }),
+      db.volunteer.findUnique({ where: { id: input.targetVolunteerId }, select: { id: true } }),
+      destinosDaEdicao(db, editionId),
+      vinculoDaPessoa(db, editionId, input.targetVolunteerId),
+    ]);
+    if (!origem || !alvoPessoa) throw new HttpError(404, "Pessoa não encontrada.");
+    const acessoOrigem = origem.editionAccess[0] ?? null;
+    const origemAtiva = Boolean(acessoOrigem?.active);
+    const sourceGrants = !origemAtiva
+      ? []
+      : acessoOrigem?.kind === "COORDINATION"
+        ? coordinationGrants()
+        : await grantsExplicitas(db, editionId, origem.id);
+    return rascunhoCopiaPermissoes({
+      sourceKind: origemAtiva ? acessoOrigem?.kind ?? null : null,
+      sourceGrants,
+      actorGrants: scope.grants,
+      actorLink: vinculoDoEscopo(scope),
+      targetLink: alvo,
+      classroomIds: destinos.classrooms.map((item) => item.id),
+      teamIds: destinos.teams.map((item) => item.id),
+    });
+  });
+
   app.post("/api/v1/editions/:editionId/access", async (request, reply) => {
     const { editionId } = readInput(editionParams, request.params);
     const scope = await access.requireEditionCatalog(request, reply, editionId, "access:manage", true);
@@ -359,36 +399,45 @@ export function registerAccessAdmin(app: FastifyInstance, db: PrismaClient, acce
     const input = readInput(permissoesSchema, request.body);
     const acesso = await protegerMutacao(db, scope, editionId, volunteerId);
     if (!acesso) throw new HttpError(404, "Esta pessoa ainda não tem acesso nesta edição.");
-    const [destinos, alvo, current] = await Promise.all([
-      destinosDaEdicao(db, editionId),
-      vinculoDaPessoa(db, editionId, volunteerId),
-      grantsExplicitas(db, editionId, volunteerId),
-    ]);
-    const grants = validarConcessoes(
-      current,
-      concessoesInformadas(input.grants),
-      scope.grants,
-      vinculoDoEscopo(scope),
-      alvo,
-      destinos.classrooms.map((item) => item.id),
-      destinos.teams.map((item) => item.id),
-    );
-    await salvarConcessoes(db, editionId, volunteerId, grants, scope.actor.userId);
-    await db.auditLog.create({
-      data: {
-        actorId: scope.actor.userId,
-        editionId,
-        action: "access.permissions.updated",
-        targetId: volunteerId,
-        details: {
-          permissions: grants.map((grant) => ({
-            permission: grant.permission,
-            scope: grant.scope,
-            classroomIds: grant.classroomIds,
-            teamIds: grant.teamIds,
-          })),
+    const grants = await db.$transaction(async (tx) => {
+      const bloqueio = await tx.$queryRaw<Array<{ volunteer_id: string }>>`
+        SELECT volunteer_id FROM colonia.edition_access
+        WHERE edition_id = ${editionId}::uuid AND volunteer_id = ${volunteerId}::uuid
+        FOR UPDATE`;
+      if (bloqueio.length === 0) throw new HttpError(404, "Esta pessoa ainda não tem acesso nesta edição.");
+      const cliente = tx as unknown as PrismaClient;
+      const [destinos, alvo, current] = await Promise.all([
+        destinosDaEdicao(cliente, editionId),
+        vinculoDaPessoa(cliente, editionId, volunteerId),
+        grantsExplicitas(cliente, editionId, volunteerId),
+      ]);
+      const proximas = validarConcessoes(
+        current,
+        concessoesInformadas(input.grants),
+        scope.grants,
+        vinculoDoEscopo(scope),
+        alvo,
+        destinos.classrooms.map((item) => item.id),
+        destinos.teams.map((item) => item.id),
+      );
+      await salvarConcessoes(tx, editionId, volunteerId, proximas, scope.actor.userId);
+      await tx.auditLog.create({
+        data: {
+          actorId: scope.actor.userId,
+          editionId,
+          action: "access.permissions.updated",
+          targetId: volunteerId,
+          details: {
+            permissions: proximas.map((grant) => ({
+              permission: grant.permission,
+              scope: grant.scope,
+              classroomIds: grant.classroomIds,
+              teamIds: grant.teamIds,
+            })),
+          },
         },
-      },
+      });
+      return proximas;
     });
     return { grants };
   });

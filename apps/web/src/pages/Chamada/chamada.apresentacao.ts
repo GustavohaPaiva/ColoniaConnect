@@ -1,4 +1,4 @@
-import { hasGrant, type PermissionGrant } from "@colonia/shared";
+import { hasGrant, isOperationalDate, operationalEditionDays, type PermissionGrant } from "@colonia/shared";
 import { formatarDataBrasileira } from "../../lib/datas";
 import type { ChamadaTurma, PessoaEquipe } from "./chamada.types";
 
@@ -52,7 +52,11 @@ export function semTurmaVinculada(papel: string, turmaId: string | null) {
 }
 
 export function diaPermiteRegistro(diasOficiais: readonly string[], dia: string) {
-  return diasOficiais.includes(dia);
+  return isOperationalDate(dia) && diasOficiais.includes(dia);
+}
+
+export function diasOperacionaisDaChamada(diasOficiais: readonly string[]) {
+  return operationalEditionDays(diasOficiais);
 }
 
 export function chamadaConcluida(chamada: Pick<ChamadaTurma, "closed" | "complete" | "concluded">) {
@@ -158,7 +162,7 @@ export function destaqueChamada(papel: string, resumo: ResumoChamadas | null, pr
 }
 
 export function opcoesDiaChamada(diasOficiais: readonly string[], diaAtual: string) {
-  const oficiais = [...new Set(diasOficiais)].filter(Boolean).sort();
+  const oficiais = diasOperacionaisDaChamada(diasOficiais);
   const opcoes = oficiais.map((dia) => ({ valor: dia, rotulo: formatarDataBrasileira(dia) }));
   if (diaAtual && !oficiais.includes(diaAtual)) {
     const rotulo = formatarDataBrasileira(diaAtual);

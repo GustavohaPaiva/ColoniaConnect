@@ -55,10 +55,38 @@ export const participationActivationSchema = z.object({
   replacement: replacementSchema.nullish(),
 }).strict();
 
+export const rosterMemberInputSchema = z.object({
+  volunteerId: z.uuid(),
+  participationFunction: funcaoSchema,
+}).strict();
+
+export const rosterSaveSchema = z.object({
+  members: z.array(rosterMemberInputSchema).max(80, "Selecione no máximo 80 voluntários."),
+  replacement: replacementSchema.nullish(),
+  expectedRevision: z.string().trim().min(1, "Informe a revisão atual da distribuição.").max(8000),
+}).strict().superRefine((valor, ctx) => {
+  if (new Set(valor.members.map((item) => item.volunteerId)).size !== valor.members.length) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Cada pessoa pode ser selecionada uma vez.",
+      path: ["members"],
+    });
+  }
+  if (valor.members.filter((item) => item.participationFunction === "COORDINATOR").length > 1) {
+    ctx.addIssue({
+      code: "custom",
+      message: "A função Coordenador aceita uma pessoa por destino.",
+      path: ["members"],
+    });
+  }
+});
+
 export type DistributionInput = z.infer<typeof distributionInputSchema>;
 export type ParticipationChangeInput = z.infer<typeof participationChangeSchema>;
 export type ParticipationActivationInput = z.infer<typeof participationActivationSchema>;
 export type ReplacementInput = z.infer<typeof replacementSchema>;
+export type RosterSaveInput = z.infer<typeof rosterSaveSchema>;
+export type RosterMemberInput = z.infer<typeof rosterMemberInputSchema>;
 
 export type DestinationKind = "classroom" | "team";
 
@@ -489,4 +517,160 @@ export function nomeCombina(nome: string, consulta: string) {
   const texto = normalizeName(consulta);
   if (!texto) return true;
   return normalizeName(nome).includes(texto);
+}
+
+function impressaoRevisao(texto: string) {
+  let hash = 2166136261;
+  for (let indice = 0; indice < texto.length; indice += 1) {
+    hash ^= texto.charCodeAt(indice);
+    hash = Math.imul(hash, 16777619);
+  }
+  let segundo = 2166136261;
+  for (let indice = texto.length - 1; indice >= 0; indice -= 1) {
+    segundo ^= texto.charCodeAt(indice);
+    segundo = Math.imul(segundo, 16777619);
+  }
+  return `r${(hash >>> 0).toString(16).padStart(8, "0")}${(segundo >>> 0).toString(16).padStart(8, "0")}`;
+}
+
+export function rosterRevision(
+  rows: readonly ParticipationRecord[],
+  destination: { kind: DestinationKind; id: string },
+  editionId?: string,
+) {
+  const partes = rows
+    .filter((row) => (editionId ? row.editionId === editionId : true) && apontaPara(row, destination))
+    .map((row) => `${row.id}:${row.volunteerId}:${row.participationFunction}:${row.active ? "1" : "0"}`)
+    .sort();
+  return partes.length ? impressaoRevisao(partes.join("|")) : "vazio";
+}
+
+export function planRosterSave(input: {
+  editionId: string;
+  destination: { kind: DestinationKind; id: string };
+  members: readonly RosterMemberInput[];
+  replacement?: ReplacementInput | null;
+  expectedRevision: string;
+}, context: {
+  destinations: readonly DestinationState[];
+  participations: readonly ParticipationRecord[];
+  volunteers: readonly VolunteerIdentity[];
+}): PlanoDistribuicao {
+  if (new Set(input.members.map((item) => item.volunteerId)).size !== input.members.length) {
+    return { ok: false, status: 400, message: "Cada pessoa pode ser selecionada uma vez." };
+  }
+  const coordenadores = input.members.filter((item) => item.participationFunction === "COORDINATOR");
+  if (coordenadores.length > 1) {
+    return { ok: false, status: 409, message: "A função Coordenador aceita uma pessoa por destino." };
+  }
+  const destino = context.destinations.find((item) => item.kind === input.destination.kind && item.id === input.destination.id);
+  if (!destino) return { ok: false, status: 409, message: "O destino selecionado não pertence a esta edição." };
+  const recusa = recusarDestino(destino, false);
+  if (recusa) return recusa;
+
+  const linhas = daEdicao(context.participations, input.editionId);
+  const revisao = rosterRevision(linhas, destino, input.editionId);
+  if (revisao !== input.expectedRevision) {
+    return {
+      ok: false,
+      status: 409,
+      message: "A distribuição deste destino foi alterada por outra pessoa. Recarregue e tente de novo.",
+    };
+  }
+
+  for (const membro of input.members) {
+    if (!context.volunteers.some((voluntario) => voluntario.id === membro.volunteerId)) {
+      return { ok: false, status: 400, message: "Selecione apenas voluntários cadastrados." };
+    }
+  }
+
+  const atuais = linhas.filter((row) => row.active && apontaPara(row, destino));
+  const proposto = new Map(input.members.map((item) => [item.volunteerId, item.participationFunction]));
+  const atualPorPessoa = new Map(atuais.map((row) => [row.volunteerId, row]));
+  const coordenadorAtual = coordenadorAtivo(linhas, destino);
+  const coordenadorNovo = coordenadores[0] ?? null;
+  const trocaCoordenador = Boolean(
+    coordenadorNovo && coordenadorAtual && coordenadorAtual.volunteerId !== coordenadorNovo.volunteerId,
+  );
+
+  if (trocaCoordenador) {
+    const substituicao = resolverSubstituicao(
+      linhas,
+      destino,
+      coordenadorNovo!.volunteerId,
+      substituicaoInformada(input.replacement),
+    );
+    if (!substituicao.ok) return substituicao;
+    const funcaoAntiga = proposto.get(coordenadorAtual!.volunteerId) ?? null;
+    const esperada = input.replacement?.participationFunction ?? null;
+    if (funcaoAntiga !== esperada) {
+      return {
+        ok: false,
+        status: 409,
+        message: "A substituição precisa repetir a nova função ou a remoção de quem deixa a coordenação.",
+      };
+    }
+  } else if (input.replacement) {
+    return { ok: false, status: 409, message: "A substituição só se aplica quando já existe outro coordenador neste destino." };
+  }
+
+  const writes: EscritaDistribuicao[] = [];
+  if (trocaCoordenador) {
+    const substituicao = resolverSubstituicao(
+      linhas,
+      destino,
+      coordenadorNovo!.volunteerId,
+      substituicaoInformada(input.replacement),
+    );
+    if (!substituicao.ok) return substituicao;
+    writes.push(...substituicao.writes);
+  }
+
+  const jaTratados = new Set(
+    trocaCoordenador && input.replacement?.participationFunction == null
+      ? [coordenadorAtual!.volunteerId]
+      : [],
+  );
+
+  for (const atual of atuais) {
+    if (jaTratados.has(atual.volunteerId)) continue;
+    if (!proposto.has(atual.volunteerId)) {
+      writes.push({ kind: "deactivate", participationId: atual.id });
+    }
+  }
+
+  const colunas = idsDoDestino(destino);
+  const demais = input.members.filter((item) => item.participationFunction !== "COORDINATOR");
+  const ordenados = coordenadorNovo ? [...demais, coordenadorNovo] : demais;
+  for (const membro of ordenados) {
+    const ativa = atualPorPessoa.get(membro.volunteerId);
+    if (ativa) {
+      if (ativa.participationFunction !== membro.participationFunction) {
+        if (trocaCoordenador && ativa.volunteerId === coordenadorAtual?.volunteerId) continue;
+        writes.push({
+          kind: "replace-function",
+          participationId: ativa.id,
+          participationFunction: membro.participationFunction,
+        });
+      }
+      continue;
+    }
+    const existente = linhaNoDestino(linhas, membro.volunteerId, destino);
+    if (existente && !existente.active) {
+      writes.push({
+        kind: "reactivate",
+        participationId: existente.id,
+        participationFunction: membro.participationFunction,
+      });
+      continue;
+    }
+    writes.push({
+      kind: "create",
+      volunteerId: membro.volunteerId,
+      participationFunction: membro.participationFunction,
+      ...colunas,
+    });
+  }
+
+  return { ok: true, writes };
 }

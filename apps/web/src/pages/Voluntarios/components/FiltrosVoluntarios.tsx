@@ -61,7 +61,7 @@ export function FiltrosVoluntarios({ edicao, edicoes, aoEscolherEdicao, busca, a
             <Seletor valor={filtros.role} aoMudar={(valor) => aoFiltrar("role", valor)} opcoes={funcoes} />
           </Campo>
           <Campo rotulo="Equipe da edição">
-            <Seletor valor={filtros.teamId} aoMudar={(valor) => aoFiltrar("teamId", valor)} opcoes={[{ valor: "", rotulo: "Todas as equipes" }, ...equipes.map((equipe) => ({ valor: equipe.id, rotulo: equipe.active === false ? `${equipe.name} (inativa)` : equipe.name }))]} />
+            <Seletor valor={filtros.teamId} aoMudar={(valor) => aoFiltrar("teamId", valor)} opcoes={[{ valor: "", rotulo: "Todas as equipes" }, ...equipes.map((equipe) => ({ valor: equipe.id, rotulo: equipe.name }))]} />
           </Campo>
           <Campo rotulo="Histórico" descricao="Já participou considera qualquer vínculo em outra edição, inclusive encerrado.">
             <Seletor valor={filtros.history} aoMudar={(valor) => aoFiltrar("history", valor as FiltrosVoluntarios["history"])} opcoes={[{ valor: "", rotulo: "Todo o histórico" }, ...Object.entries(rotulosHistorico).map(([valor, rotulo]) => ({ valor, rotulo }))]} />

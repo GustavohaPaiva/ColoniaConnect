@@ -1,3 +1,4 @@
+import { isPreparatoryDate } from "@colonia/shared";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MESES, MESES_CURTOS } from "@/lib/datas";
@@ -204,7 +205,7 @@ export function CalendarioDiasColonia({
           </Button>
           <div className="min-w-0 flex-1 text-center">
             <p className="text-[10px] font-bold tracking-[0.12em] text-brand sm:text-[11px]">
-              SÁBADOS E DOMINGOS
+              SEGUNDA A DOMINGO
             </p>
             <p className="mt-0.5 text-lg leading-tight font-bold tracking-[-0.03em] text-[#243b56]">
               {tituloMesEdicao(ano, mes)}
@@ -296,15 +297,8 @@ export function CalendarioDiasColonia({
             aria-hidden
             className="pointer-events-none absolute inset-0 grid grid-cols-7 grid-rows-1 gap-1 sm:gap-1.5"
           >
-            {CABECALHO.map((dia, indice) => (
-              <span
-                key={dia}
-                className={
-                  indice === 0 || indice === 6
-                    ? "rounded-[20px] bg-[#eaf3fc]"
-                    : undefined
-                }
-              />
+            {CABECALHO.map((dia) => (
+              <span key={dia} className="rounded-[20px] bg-[#eaf3fc]" />
             ))}
           </div>
           <div
@@ -312,25 +306,20 @@ export function CalendarioDiasColonia({
             aria-label={`Dias de ${tituloMesEdicao(ano, mes)}`}
             className="relative grid grid-cols-7 gap-1 sm:gap-1.5"
           >
-            {CABECALHO.map((dia, indice) => {
-              const fim = indice === 0 || indice === 6;
-              return (
-                <span
-                  key={dia}
-                  className={cn(
-                    "flex items-center justify-center py-1.5 text-[11px] font-bold",
-                    fim ? "text-brand" : "text-[#8ea0b3]",
-                  )}
-                >
-                  {dia}
-                </span>
-              );
-            })}
+            {CABECALHO.map((dia) => (
+              <span
+                key={dia}
+                className="flex items-center justify-center py-1.5 text-[11px] font-bold text-brand"
+              >
+                {dia}
+              </span>
+            ))}
             {celulas.map((celula) => {
               if (!celula.noMes)
                 return <span key={`${celula.iso}-fora`} aria-hidden />;
               const selecionavel = podeSelecionarDia(celula.iso, ano);
               const marcado = selecionadosSet.has(celula.iso);
+              const preparacao = isPreparatoryDate(celula.iso);
               const dia = diaDoMes(celula.iso);
               const estado = marcado
                 ? "selecionado"
@@ -338,6 +327,7 @@ export function CalendarioDiasColonia({
                   ? "disponivel"
                   : "indisponivel";
               const rotulo = rotuloDataCompleta(celula.iso);
+              const tipoDia = preparacao ? "preparação" : "operação";
               return (
                 <button
                   key={celula.iso}
@@ -346,15 +336,15 @@ export function CalendarioDiasColonia({
                   aria-pressed={marcado}
                   aria-label={
                     estado === "selecionado"
-                      ? `${rotulo}, selecionado`
+                      ? `${rotulo}, ${tipoDia}, selecionado`
                       : estado === "disponivel"
-                        ? `${rotulo}, disponível`
+                        ? `${rotulo}, ${tipoDia}, disponível`
                         : `${rotulo}, indisponível`
                   }
                   title={
                     selecionavel
                       ? undefined
-                      : "Somente sábados e domingos desta edição"
+                      : `Somente datas de ${ano}`
                   }
                   onClick={() =>
                     selecionavel && !somenteLeitura && aoAlternar(celula.iso)
@@ -362,11 +352,13 @@ export function CalendarioDiasColonia({
                   className={cn(
                     "relative flex aspect-square items-center justify-center rounded-xl text-sm font-bold tabular-nums transition-colors focus-visible:z-10 focus-visible:shadow-[0_0_0_3px_#287bcd33] focus-visible:outline-none disabled:opacity-100",
                     estado === "indisponivel" &&
-                      "cursor-not-allowed text-[#7d90a4]",
+                      "cursor-not-allowed text-[#b7c4d1]",
                     estado === "disponivel" &&
                       "bg-white text-brand-dark shadow-[inset_0_0_0_1.5px_#8ebbe0] hover:enabled:bg-[#f4f9ff] hover:enabled:shadow-[inset_0_0_0_1.5px_#287bcd]",
-                    estado === "selecionado" &&
+                    estado === "selecionado" && !preparacao &&
                       "bg-brand text-white shadow-[0_8px_16px_#287bcd33]",
+                    estado === "selecionado" && preparacao &&
+                      "bg-[#8a5a12] text-white shadow-[0_8px_16px_#8a5a1233]",
                   )}
                 >
                   {dia}
@@ -389,7 +381,14 @@ export function CalendarioDiasColonia({
               className="size-3.5 rounded-md bg-brand shadow-[0_4px_8px_#287bcd33]"
               aria-hidden
             />
-            Selecionado
+            Operação
+          </li>
+          <li className="inline-flex items-center gap-1.5">
+            <span
+              className="size-3.5 rounded-md bg-[#8a5a12] shadow-[0_4px_8px_#8a5a1233]"
+              aria-hidden
+            />
+            Preparação
           </li>
           <li className="inline-flex items-center gap-1.5">
             <span
@@ -448,8 +447,7 @@ export function CalendarioDiasColonia({
                   <ul className="grid gap-1.5">
                     {grupo.datas.map((iso) => {
                       const nome = nomeDoDia(iso);
-                      const domingo = nome === "Domingo";
-                      const sabado = nome === "Sábado";
+                      const preparacao = isPreparatoryDate(iso);
                       return (
                         <li
                           key={iso}
@@ -464,16 +462,10 @@ export function CalendarioDiasColonia({
                               if (indice !== null) mudarMes(indice, true);
                             }}
                           >
-                            <span
-                              className={cn(
-                                "grid size-11 shrink-0 place-items-center rounded-xl text-sm font-bold text-white tabular-nums",
-                                domingo
-                                  ? "bg-brand-dark"
-                                  : sabado
-                                    ? "bg-brand"
-                                    : "bg-[#5d738c]",
-                              )}
-                            >
+                            <span className={cn(
+                              "grid size-11 shrink-0 place-items-center rounded-xl text-sm font-bold text-white tabular-nums",
+                              preparacao ? "bg-[#8a5a12]" : "bg-brand",
+                            )}>
                               {diaDoMes(iso)}
                             </span>
                             <span className="min-w-0">
@@ -481,7 +473,7 @@ export function CalendarioDiasColonia({
                                 {nome}
                               </span>
                               <span className="block text-xs text-[#6d8298]">
-                                {rotuloExtenso(iso)}
+                                {rotuloExtenso(iso)} · {preparacao ? "Preparação" : "Operação"}
                               </span>
                             </span>
                           </button>
@@ -516,7 +508,7 @@ export function CalendarioDiasColonia({
             <p className="mt-1 text-sm text-[#6d8298]">
               {somenteLeitura
                 ? "Esta edição ainda não tem dias de funcionamento."
-                : "Escolha os sábados e domingos destacados no calendário."}
+                : "Escolha no calendário os dias em que a Colônia funcionará."}
             </p>
           </div>
         )}

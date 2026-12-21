@@ -123,12 +123,26 @@ export function DetalheEdicao({
   const [aviso, setAviso] = useState("");
   const [aba, setAba] = useState<"dias" | "organizacao">("dias");
   const [encerrando, setEncerrando] = useState(false);
-  const referencia = edicoes.find((item) => item.id === (detalhe?.id ?? edicaoFichaId)) ?? (edicao?.id === edicaoFichaId ? edicao : null);
+  const referencia =
+    edicoes.find((item) => item.id === (detalhe?.id ?? edicaoFichaId)) ??
+    (edicao?.id === edicaoFichaId ? edicao : null);
   const emUso = edicao?.id === edicaoFichaId;
-  const podeGerir = Boolean(referencia && permite(referencia, "editions:edit") && detalhe?.status !== "CLOSED");
-  const podeAdministrar = Boolean(referencia && permite(referencia, "access:manage"));
-  const podeExcluir = Boolean(referencia && permite(referencia, "editions:delete"));
-  const podeEncerrar = Boolean(referencia && permite(referencia, "edition:close") && detalhe?.status === "ACTIVE");
+  const podeGerir = Boolean(
+    referencia &&
+    permite(referencia, "editions:edit") &&
+    detalhe?.status !== "CLOSED",
+  );
+  const podeAdministrar = Boolean(
+    referencia && permite(referencia, "access:manage"),
+  );
+  const podeExcluir = Boolean(
+    referencia && permite(referencia, "editions:delete"),
+  );
+  const podeEncerrar = Boolean(
+    referencia &&
+    permite(referencia, "edition:close") &&
+    detalhe?.status === "ACTIVE",
+  );
   const negado =
     consulta.erro.includes("Acesso indisponível") ||
     consulta.erro.includes("não tem acesso");
@@ -272,14 +286,20 @@ export function DetalheEdicao({
               </Button>
             ) : null}
             {podeExcluir ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full sm:w-auto"
-              onClick={() => aoExcluir({ id: detalhe.id, name: detalhe.name, year: detalhe.year })}
-            >
-              Excluir edição
-            </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full sm:w-auto"
+                onClick={() =>
+                  aoExcluir({
+                    id: detalhe.id,
+                    name: detalhe.name,
+                    year: detalhe.year,
+                  })
+                }
+              >
+                Excluir edição
+              </Button>
             ) : null}
           </div>
         </div>
@@ -299,7 +319,11 @@ export function DetalheEdicao({
       {aviso ? <Aviso>{aviso}</Aviso> : null}
       {erroAcao ? <Alerta>{erroAcao}</Alerta> : null}
 
-      <div role="tablist" aria-label="Seções da edição" className="flex flex-wrap gap-2">
+      <div
+        role="tablist"
+        aria-label="Seções da edição"
+        className="flex flex-wrap gap-2"
+      >
         <button
           type="button"
           role="tab"
@@ -308,7 +332,9 @@ export function DetalheEdicao({
           aria-controls="painel-dias"
           className={cn(
             "rounded-full border px-3 py-1.5 text-sm font-semibold focus-visible:shadow-[0_0_0_3px_#287bcd33] focus-visible:outline-none",
-            aba === "dias" ? "border-brand bg-[#eaf3fc] text-brand-dark" : "border-[#e2e9f1] bg-white text-[#526780]",
+            aba === "dias"
+              ? "border-brand bg-[#eaf3fc] text-brand-dark"
+              : "border-[#e2e9f1] bg-white text-[#526780]",
           )}
           onClick={() => setAba("dias")}
         >
@@ -322,7 +348,9 @@ export function DetalheEdicao({
           aria-controls="painel-organizacao"
           className={cn(
             "rounded-full border px-3 py-1.5 text-sm font-semibold focus-visible:shadow-[0_0_0_3px_#287bcd33] focus-visible:outline-none",
-            aba === "organizacao" ? "border-brand bg-[#eaf3fc] text-brand-dark" : "border-[#e2e9f1] bg-white text-[#526780]",
+            aba === "organizacao"
+              ? "border-brand bg-[#eaf3fc] text-brand-dark"
+              : "border-[#e2e9f1] bg-white text-[#526780]",
           )}
           onClick={() => setAba("organizacao")}
         >
@@ -330,52 +358,65 @@ export function DetalheEdicao({
         </button>
       </div>
 
-      {aba === "dias" ? <div role="tabpanel" id="painel-dias" aria-labelledby="aba-dias"><Secao
-        icone={<CalendarDays className="size-4" aria-hidden />}
-        titulo="Dias da Colônia"
-        descricao={
-          podeGerir
-            ? "Selecione os sábados e domingos em que a Colônia funcionará nesta edição."
-            : "Sábados e domingos em que a Colônia funciona nesta edição."
-        }
-      >
-        <CalendarioDiasColonia
-          ano={detalhe.year}
-          selecionados={dias}
-          somenteLeitura={!podeGerir}
-          aoAlternar={(iso) =>
-            setDias((atuais) =>
-              atuais.includes(iso)
-                ? atuais.filter((item) => item !== iso)
-                : [...atuais, iso].sort(),
-            )
-          }
-        />
-        {podeGerir ? (
-          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
-            <Button
-              type="button"
-              variant="outline"
-              className="w-full sm:w-auto"
-              disabled={!alterado || salvando}
-              onClick={() => setDias(detalhe.operatingDays)}
-            >
-              Descartar alterações
-            </Button>
-            <Button
-              type="button"
-              className="w-full sm:w-auto"
-              loading={salvando}
-              disabled={!alterado}
-              onClick={salvarDias}
-            >
-              Salvar dias
-            </Button>
-          </div>
-        ) : null}
-      </Secao></div> : (
-        <div role="tabpanel" id="painel-organizacao" aria-labelledby="aba-organizacao">
-          <OrganizacaoEdicao edicaoId={detalhe.id} podeGerir={Boolean(podeGerir)} podeAdministrar={podeAdministrar} podeAlterarAcesso={podeAdministrar && detalhe.status !== "CLOSED"} />
+      {aba === "dias" ? (
+        <div role="tabpanel" id="painel-dias" aria-labelledby="aba-dias">
+          <Secao
+            icone={<CalendarDays className="size-4" aria-hidden />}
+            titulo="Dias da Colônia"
+            descricao={
+              podeGerir
+                ? "Selecione os dias desta edição. Segunda a sexta são preparação. Sábado e domingo têm a operação completa. As datas precisam pertencer ao ano da edição."
+                : "Dias desta edição. Segunda a sexta são preparação. Sábado e domingo têm a operação completa."
+            }
+          >
+            <CalendarioDiasColonia
+              ano={detalhe.year}
+              selecionados={dias}
+              somenteLeitura={!podeGerir}
+              aoAlternar={(iso) =>
+                setDias((atuais) =>
+                  atuais.includes(iso)
+                    ? atuais.filter((item) => item !== iso)
+                    : [...atuais, iso].sort(),
+                )
+              }
+            />
+            {podeGerir ? (
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-full"
+                  disabled={!alterado || salvando}
+                  onClick={() => setDias(detalhe.operatingDays)}
+                >
+                  Descartar alterações
+                </Button>
+                <Button
+                  type="button"
+                  className="w-full"
+                  loading={salvando}
+                  disabled={!alterado}
+                  onClick={salvarDias}
+                >
+                  Salvar dias
+                </Button>
+              </div>
+            ) : null}
+          </Secao>
+        </div>
+      ) : (
+        <div
+          role="tabpanel"
+          id="painel-organizacao"
+          aria-labelledby="aba-organizacao"
+        >
+          <OrganizacaoEdicao
+            edicaoId={detalhe.id}
+            podeGerir={Boolean(podeGerir)}
+            podeAdministrar={podeAdministrar}
+            podeAlterarAcesso={podeAdministrar && detalhe.status !== "CLOSED"}
+          />
         </div>
       )}
 
@@ -385,7 +426,12 @@ export function DetalheEdicao({
           titulo="Encerramento da edição"
           descricao="Encerrar revoga o acesso de todas as pessoas nesta edição, inclusive o da coordenação geral, e bloqueia novas operações. Os registros permanecem. As contas e as outras edições não mudam. Esta ação não reabre a edição."
         >
-          <Button type="button" variant="danger" className="w-full sm:w-auto" onClick={() => setEncerrando(true)}>
+          <Button
+            type="button"
+            variant="danger"
+            className="w-full"
+            onClick={() => setEncerrando(true)}
+          >
             Encerrar edição
           </Button>
         </Secao>
@@ -396,7 +442,9 @@ export function DetalheEdicao({
           aoFechar={() => setEncerrando(false)}
           aoConcluir={() => {
             setEncerrando(false);
-            aoAvisar?.("Edição encerrada. Os acessos desta edição foram revogados e os registros permanecem.");
+            aoAvisar?.(
+              "Edição encerrada. Os acessos desta edição foram revogados e os registros permanecem.",
+            );
             void aoAtualizarSessao().then(() => aoAtualizarLista());
           }}
         />

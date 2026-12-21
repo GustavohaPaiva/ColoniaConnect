@@ -1,4 +1,4 @@
-import type { VolunteerDetail, VolunteerMatch, VolunteerRegistryPage } from "@colonia/shared";
+import type { VolunteerDeletionPreview, VolunteerDetail, VolunteerMatch, VolunteerNoteKind, VolunteerNotePage, VolunteerRegistryPage } from "@colonia/shared";
 import { requisitar } from "@/services/api";
 import type { EquipeVoluntario, FiltrosVoluntarios, FormularioVoluntario } from "./voluntarios.types";
 
@@ -17,7 +17,7 @@ export function listarCadastro(consulta: { editionId: string; q?: string; cursor
 }
 
 export function listarEquipes(edicaoId: string) {
-  return requisitar<EquipeVoluntario[]>(`/editions/${edicaoId}/teams?status=all`);
+  return requisitar<EquipeVoluntario[]>(`/editions/${edicaoId}/teams`);
 }
 
 export function conferirDuplicidade(corpo: { fullName: string; phone?: string | null }) {
@@ -56,4 +56,27 @@ export function redefinirSenha(contaId: string) {
 
 export function obterVoluntario(voluntarioId: string) {
   return requisitar<VolunteerDetail>(`/volunteers/${voluntarioId}`);
+}
+
+export function listarNotasVoluntario(edicaoId: string, voluntarioId: string, tipo: VolunteerNoteKind) {
+  const caminho = tipo === "OCCURRENCE" ? "occurrences" : "observations";
+  return requisitar<VolunteerNotePage>(`/editions/${edicaoId}/volunteers/${voluntarioId}/${caminho}`);
+}
+
+export function registrarNotaVoluntario(
+  edicaoId: string,
+  voluntarioId: string,
+  tipo: VolunteerNoteKind,
+  corpo: { title: string; description: string },
+) {
+  const caminho = tipo === "OCCURRENCE" ? "occurrences" : "observations";
+  return requisitar<{ id: string }>(`/editions/${edicaoId}/volunteers/${voluntarioId}/${caminho}`, { method: "POST", body: corpo });
+}
+
+export function conferirExclusaoVoluntario(voluntarioId: string) {
+  return requisitar<VolunteerDeletionPreview>(`/volunteers/${voluntarioId}/deletion`);
+}
+
+export function excluirVoluntario(voluntarioId: string) {
+  return requisitar<void>(`/volunteers/${voluntarioId}`, { method: "DELETE" });
 }

@@ -142,16 +142,25 @@ integration("the classroom diary keeps several entries, revisions and the classr
     const listaSemExcluidos = await send("GET", `${base(edition.id, six.id)}?date=2027-01-09`, coord);
     expect(listaSemExcluidos.json().entries.map((item: { title: string }) => item.title)).toEqual(["Chegada revista"]);
 
-    expect((await send("PUT", `editions/${edition.id}/operating-days`, coord, { dates: ["2027-01-09"] })).statusCode).toBe(200);
+    const remocaoComDiario = await send("PUT", `editions/${edition.id}/operating-days`, coord, { dates: ["2027-01-09"] });
+    expect(remocaoComDiario.statusCode).toBe(409);
+    expect(remocaoComDiario.json().message).toMatch(/diários/);
+    expect(remocaoComDiario.json().message).toMatch(/10\/01\/2027/);
     const historico = await send("GET", `${base(edition.id, six.id)}?date=2027-01-10`, coord);
     expect(historico.statusCode).toBe(200);
     expect(historico.json().entries.map((item: { title: string }) => item.title)).toEqual(["Chuva"]);
+    expect((await send("PATCH", `${base(edition.id, six.id)}/${outroDia.json().id}`, coord, { kind: "HAPPENING", title: "Chuva forte", body: "A atividade externa foi para o salão coberto." })).statusCode).toBe(204);
+    expect((await send("DELETE", `${base(edition.id, six.id)}/${outroDia.json().id}`, coord)).statusCode).toBe(204);
+    expect((await send("PUT", `editions/${edition.id}/operating-days`, coord, { dates: ["2027-01-09"] })).statusCode).toBe(200);
     expect((await send("POST", base(edition.id, six.id), coord, { date: "2027-01-10", kind: "ACTIVITY", title: "Fora da lista", body: "Este dia deixou de ser oficial." })).statusCode).toBe(400);
     await db.edition.update({ where: { id: edition.id }, data: { startDate: new Date("2027-01-01T00:00:00.000Z"), endDate: new Date("2027-01-31T00:00:00.000Z") } });
-    const segunda = await send("POST", base(edition.id, six.id), coord, { date: "2027-01-11", kind: "ACTIVITY", title: "Segunda", body: "Segunda-feira não é dia de colônia." });
+    const segunda = await send("POST", base(edition.id, six.id), coord, { date: "2027-01-11", kind: "ACTIVITY", title: "Segunda", body: "Segunda-feira ainda não está nos dias de funcionamento." });
     expect(segunda.statusCode).toBe(400);
     expect(segunda.json().message).toMatch(/dias de funcionamento/);
-    expect((await send("PATCH", `${base(edition.id, six.id)}/${outroDia.json().id}`, coord, { kind: "HAPPENING", title: "Chuva forte", body: "A atividade externa foi para o salão coberto." })).statusCode).toBe(204);
+    expect((await send("PUT", `editions/${edition.id}/operating-days`, coord, { dates: ["2027-01-09", "2027-01-12"] })).statusCode).toBe(200);
+    const preparacao = await send("POST", base(edition.id, six.id), coord, { date: "2027-01-12", kind: "ACTIVITY", title: "Terça", body: "Dia de preparação não recebe diário." });
+    expect(preparacao.statusCode).toBe(400);
+    expect(preparacao.json().message).toMatch(/preparação/);
 
     await db.edition.update({ where: { id: edition.id }, data: { status: "CLOSED" } });
     expect((await send("POST", base(edition.id, six.id), coord, relato("Encerrada", "Uma edição encerrada não recebe relato."))).statusCode).toBe(409);

@@ -191,10 +191,15 @@ test("a edição nova começa vazia e a organização respeita faixa, capacidade
 
   const livre = await post(`editions/${base.id}/classrooms`, { name: "Livre", minAge: 10, maxAge: 10, capacity: 8 }, cookie);
   expect((await remove(`editions/${base.id}/classrooms/${livre.json().id}`, cookie)).statusCode).toBe(204);
-  expect((await remove(`editions/${base.id}/classrooms/${seisId}`, cookie)).json().message).toMatch(/Desative/);
+  const exclusaoComHistorico = await remove(`editions/${base.id}/classrooms/${seisId}`, cookie);
+  expect(exclusaoComHistorico.json().message).toMatch(/matrícula/);
+  expect(exclusaoComHistorico.json().message).not.toMatch(/Desative/);
   expect((await post(`editions/${base.id}/classrooms/${seisId}/activation`, { active: false }, cookie)).statusCode).toBe(200);
   const organizacao = (await get(`editions/${base.id}/organization`, cookie)).json();
-  expect(organizacao.classrooms.find((item: { id: string }) => item.id === seisId)).toMatchObject({ active: false, occupied: 2 });
+  expect(organizacao.classrooms.find((item: { id: string }) => item.id === seisId)).toBeUndefined();
+  expect(organizacao.inactiveClassrooms.find((item: { id: string }) => item.id === seisId)).toMatchObject({ name: "Seis anos" });
+  expect(await db.classroom.findUnique({ where: { id: seisId } })).toMatchObject({ active: false });
+  expect(await db.enrollment.count({ where: { classroomId: seisId } })).toBe(2);
   const semVaga = await post(`editions/${base.id}/children`, {
     fullName: "Davi Seis Teste",
     birthDate: "2088-01-09",
@@ -217,7 +222,9 @@ test("a edição nova começa vazia e a organização respeita faixa, capacidade
   });
   const comMembros = (await get(`editions/${base.id}/organization`, cookie)).json();
   expect(comMembros.teams.find((item: { id: string }) => item.id === cozinha.json().id)).toMatchObject({ members: 2, active: true });
-  expect((await remove(`editions/${base.id}/teams/${cozinha.json().id}`, cookie)).json().message).toMatch(/Desative/);
+  const exclusaoEquipe = await remove(`editions/${base.id}/teams/${cozinha.json().id}`, cookie);
+  expect(exclusaoEquipe.json().message).toMatch(/participaç/);
+  expect(exclusaoEquipe.json().message).not.toMatch(/Desative/);
   expect((await post(`editions/${base.id}/teams/${cozinha.json().id}/activation`, { active: false }, cookie)).statusCode).toBe(200);
   expect((await post(`editions/${novaId}/teams`, { name: "Cozinha" }, cookie)).statusCode).toBe(201);
   expect((await get(`editions/${novaId}/organization`, cookie)).json().classrooms).toEqual([]);

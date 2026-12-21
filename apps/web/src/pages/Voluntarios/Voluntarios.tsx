@@ -14,11 +14,11 @@ import { FiltrosVoluntarios } from "./components/FiltrosVoluntarios";
 import { ModalNovoVoluntario } from "./components/ModalNovoVoluntario";
 import { useVoluntarios } from "./hooks/useVoluntarios";
 
-export function Voluntarios({ edicao, edicoes = [], aoEscolherEdicao }: PropriedadesPagina) {
-  return <TelaVoluntarios key={edicao.id} edicao={edicao} edicoes={edicoes} aoEscolherEdicao={aoEscolherEdicao} />;
+export function Voluntarios({ edicao, edicoes = [], aoEscolherEdicao, coordenacaoGeral = false }: PropriedadesPagina) {
+  return <TelaVoluntarios key={edicao.id} edicao={edicao} edicoes={edicoes} aoEscolherEdicao={aoEscolherEdicao} coordenacaoGeral={coordenacaoGeral} />;
 }
 
-function TelaVoluntarios({ edicao, edicoes = [], aoEscolherEdicao }: Pick<PropriedadesPagina, "edicao" | "edicoes" | "aoEscolherEdicao">) {
+function TelaVoluntarios({ edicao, edicoes = [], aoEscolherEdicao, coordenacaoGeral = false }: Pick<PropriedadesPagina, "edicao" | "edicoes" | "aoEscolherEdicao" | "coordenacaoGeral">) {
   const tela = useVoluntarios(edicao);
   const botaoNovo = useRef<HTMLButtonElement>(null);
   const fichaAnterior = useRef(tela.selecionado);
@@ -45,7 +45,13 @@ function TelaVoluntarios({ edicao, edicoes = [], aoEscolherEdicao }: Pick<Propri
         detalhe={tela.detalhe.dados}
         carregando={tela.detalhe.carregando}
         erro={tela.detalhe.erro}
+        coordenacaoGeral={Boolean(coordenacaoGeral)}
         aoVoltar={tela.fecharFicha}
+        aoExcluir={(nome) => {
+          tela.definirAviso(`${nome} foi excluído do sistema.`);
+          tela.fecharFicha();
+          tela.recarregar();
+        }}
       />
     );
   }

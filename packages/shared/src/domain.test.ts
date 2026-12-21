@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import {
   CLASSROOM_BANDS, REFERENCE_EDITION_AGE_DATE, REFERENCE_EDITION_YEAR, addDays, ageFitsClassroom, ageOn, assignClassroomForAge, audiencesOverlap, birthRangeForAges, canCancelTask,
-  classroomPlacementMessage, classroomsByLabel, defaultAgeReferenceDate, duplicateReasons, isWeekendDate, matchClassroomForAge, selectOperationalDay, sortedUniqueDates, volunteerDuplicateReasons,
+  classroomPlacementMessage, classroomsByLabel, defaultAgeReferenceDate, duplicateReasons, editionDayKind, isOperationalDate, isPreparatoryDate, isWeekendDate, matchClassroomForAge, operationalDayForModules, operationalEditionDays, preparatoryEditionDays, selectOperationalDay, selectOperationalEditionDay, sortedUniqueDates, todayInSaoPaulo, volunteerDuplicateReasons,
   executesTask, kitchenView, ledgerBalance, orderedWaitlist, scheduleDecision, taskStartsPending,
   type ActivityView,
 } from "./domain.js";
@@ -182,4 +182,22 @@ test("operating days helpers keep calendar weekends without timezone drift", () 
   expect(selectOperationalDay(["2027-01-16", "2027-01-17", "2027-01-23"], "2027-01-18")).toBe("2027-01-23");
   expect(defaultAgeReferenceDate(2027)).toBe(REFERENCE_EDITION_AGE_DATE);
   expect(defaultAgeReferenceDate(2028)).toBe("2028-01-09");
+});
+
+test("edition days classify weekdays as preparation and weekends as operation", () => {
+  expect(editionDayKind("2027-01-12")).toBe("preparatory");
+  expect(editionDayKind("2027-01-16")).toBe("operational");
+  expect(editionDayKind("2027-01-17")).toBe("operational");
+  expect(isPreparatoryDate("2027-01-12")).toBe(true);
+  expect(isOperationalDate("2027-01-16")).toBe(true);
+  expect(isOperationalDate("2027-01-17")).toBe(true);
+  expect(editionDayKind("2027-13-40")).toBeNull();
+  const days = ["2027-01-17", "2027-01-12", "2027-01-16", "2027-01-12"];
+  expect(operationalEditionDays(days)).toEqual(["2027-01-16", "2027-01-17"]);
+  expect(preparatoryEditionDays(days)).toEqual(["2027-01-12"]);
+  expect(selectOperationalEditionDay(days, "2027-01-12")).toBe("2027-01-16");
+  expect(operationalDayForModules(days, "2027-01-12", "2027-01-12")).toBe("2027-01-16");
+  expect(operationalDayForModules(days, "2027-01-17", "2027-01-12")).toBe("2027-01-17");
+  expect(todayInSaoPaulo(new Date("2027-01-16T02:30:00.000Z"))).toBe("2027-01-15");
+  expect(editionDayKind("2027-01-16")).toBe("operational");
 });

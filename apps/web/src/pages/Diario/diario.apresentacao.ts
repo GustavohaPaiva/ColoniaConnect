@@ -1,5 +1,5 @@
 import type { DiaryKind, DiaryRevisionAction, PermissionGrant } from "@colonia/shared";
-import { hasGrant } from "@colonia/shared";
+import { hasGrant, isOperationalDate } from "@colonia/shared";
 import { formatarDataBrasileira } from "../../lib/datas";
 import type { RascunhoRelato, RelatoResumo } from "./diario.types";
 
@@ -13,7 +13,7 @@ export function podeCriarRelato(
   diasOficiais: readonly string[],
   dia: string,
 ) {
-  return hasGrant(concessoes, "diary:create") && !somenteLeitura && diasOficiais.includes(dia);
+  return hasGrant(concessoes, "diary:create") && !somenteLeitura && isOperationalDate(dia) && diasOficiais.includes(dia);
 }
 
 export const rotulosTipoRelato: Record<DiaryKind, string> = {

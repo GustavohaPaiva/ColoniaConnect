@@ -1,11 +1,12 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { diaryEntrySchema, diaryEntryUpdateSchema, isoDate, isoDateSchema } from "@colonia/shared";
+import { diaryEntrySchema, diaryEntryUpdateSchema, isoDate, isoDateSchema, isOperationalDate } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import type { createAccess, Scope } from "./access.js";
 import { allows, allowsClassroom } from "./alcance.js";
 import { podeAlterarRelato, podeExcluirRelato } from "./diary-access.js";
 import type { PermissionId } from "@colonia/shared";
+import { MENSAGEM_DIA_PREPARACAO } from "./dias-edicao.js";
 import { HttpError, readInput } from "./http.js";
 
 type Access = ReturnType<typeof createAccess>;
@@ -63,6 +64,7 @@ async function assertDiaOficial(db: PrismaClient, edition: Scope["edition"], dat
   const oficiais = await diasOficiais(db, edition.id);
   if (oficiais.length === 0) throw new HttpError(400, "Cadastre os dias oficiais de funcionamento antes de registrar o diário.");
   if (!oficiais.includes(date)) throw new HttpError(400, "A data precisa ser um dos dias de funcionamento da edição.");
+  if (!isOperationalDate(date)) throw new HttpError(400, MENSAGEM_DIA_PREPARACAO);
   return date;
 }
 

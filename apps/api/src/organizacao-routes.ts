@@ -62,7 +62,7 @@ function mensagemExclusao(tipo: "turma" | "equipe", partes: Array<string | null>
   const presentes = partes.filter((parte): parte is string => Boolean(parte));
   if (!presentes.length) return null;
   const registro = tipo === "turma" ? "turma" : "equipe";
-  return `Não é possível excluir esta ${registro}. Ela possui ${juntar(presentes)}. Desative a ${registro} para preservar o histórico.`;
+  return `Não é possível excluir esta ${registro}. Ela possui ${juntar(presentes)}.`;
 }
 
 async function dependenciasTurma(tx: Tx, editionId: string, classroomId: string) {
@@ -116,15 +116,25 @@ export function registerOrganization(app: FastifyInstance, db: PrismaClient, acc
     const { editionId } = readInput(editionParams, request.params);
     const scope = await access.requireEditionCatalog(request, reply, editionId, ["editions:read", "access:manage"], false);
     if (!scope) return;
-    const [classrooms, teams, counts, members, participations] = await Promise.all([
+    const [classrooms, teams, inactiveClassrooms, inactiveTeams, counts, members, participations] = await Promise.all([
       db.classroom.findMany({
-        where: { editionId },
+        where: { editionId, active: true },
         select: { id: true, name: true, minAge: true, maxAge: true, ageGroup: true, capacity: true, active: true },
         orderBy: [{ minAge: "asc" }, { name: "asc" }],
       }),
       db.team.findMany({
-        where: { editionId },
+        where: { editionId, active: true },
         select: { id: true, name: true, active: true },
+        orderBy: { name: "asc" },
+      }),
+      db.classroom.findMany({
+        where: { editionId, active: false },
+        select: { id: true, name: true, minAge: true, maxAge: true },
+        orderBy: [{ minAge: "asc" }, { name: "asc" }],
+      }),
+      db.team.findMany({
+        where: { editionId, active: false },
+        select: { id: true, name: true },
         orderBy: { name: "asc" },
       }),
       db.enrollment.groupBy({
@@ -198,6 +208,8 @@ export function registerOrganization(app: FastifyInstance, db: PrismaClient, acc
         };
       }),
       teams: teams.map((team) => ({ ...team, members: Number(membros.get(team.id) ?? 0), ...distribuicaoDe("team", team.id) })),
+      inactiveClassrooms,
+      inactiveTeams,
     };
   });
 

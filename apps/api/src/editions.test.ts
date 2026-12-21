@@ -15,7 +15,8 @@ function contagem(parcial: Record<string, number> = {}) {
   return {
     assignments: 0, classrooms: 0, teams: 0, enrollments: 0, calls: 0, activities: 0, conflicts: 0,
     tasks: 0, operatingDays: 0, staffAttendance: 0, visitors: 0, menus: 0, ledger: 0, purchases: 0,
-    sponsors: 0, notifications: 0, auditLogs: 0, diaryEntries: 0, ...parcial,
+    sponsors: 0, notifications: 0, auditLogs: 0, diaryEntries: 0,
+    participations: 0, permissions: 0, volunteerNotes: 0, ...parcial,
   };
 }
 
@@ -111,6 +112,7 @@ function banco() {
         coordenacao && where?.kind === "COORDINATION" && !where.volunteerId ? [{ volunteerId: "volunteer-1" }] : []
       )),
       create: accessCreate,
+      deleteMany: vi.fn(async () => ({ count: 1 })),
     },
     edition: {
       findMany: vi.fn(async () => [historica, semDias]),
@@ -140,6 +142,24 @@ function banco() {
     },
     presentationAssignment: {
       findMany: vi.fn(async () => atribuicoes),
+    },
+    attendanceCall: {
+      findMany: vi.fn(async () => []),
+    },
+    classroomDiaryEntry: {
+      findMany: vi.fn(async () => []),
+    },
+    dailyMenu: {
+      findMany: vi.fn(async () => []),
+    },
+    attendance: {
+      findMany: vi.fn(async () => []),
+    },
+    staffAttendance: {
+      findMany: vi.fn(async () => []),
+    },
+    visitorDay: {
+      findMany: vi.fn(async () => []),
     },
     staffAttendanceChange: {
       count: staffChanges,
@@ -318,7 +338,7 @@ test("edition deletion keeps historical and linked records and removes only an e
   }
 });
 
-test("operating days stay inside the edition year, weekends only, and keep days that already have activities", async () => {
+test("operating days stay inside the edition year, allow every weekday, and keep days that already have history", async () => {
   const contexto = banco();
   const app = await createApp(contexto.db, origin);
   try {
@@ -331,8 +351,10 @@ test("operating days stay inside the edition year, weekends only, and keep days 
     const semana = await app.inject({
       method: "PUT", url: `/api/v1/editions/${diasId}/operating-days`, headers, payload: { dates: ["2027-01-11"] },
     });
-    expect(semana.statusCode).toBe(400);
-    expect(semana.json().message).toMatch(/sábados e domingos/);
+    expect(semana.statusCode).toBe(200);
+    expect(semana.json()).toEqual({ dates: ["2027-01-11"] });
+    contexto.dayUpsert.mockClear();
+    contexto.editionUpdate.mockClear();
 
     const outroAno = await app.inject({
       method: "PUT", url: `/api/v1/editions/${diasId}/operating-days`, headers, payload: { dates: ["2026-01-10"] },
@@ -347,6 +369,7 @@ test("operating days stay inside the edition year, weekends only, and keep days 
     });
     expect(ocupado.statusCode).toBe(409);
     expect(ocupado.json().message).toMatch(/09\/01\/2027/);
+    expect(ocupado.json().message).toMatch(/atividades/);
     expect(contexto.dayUpsert).not.toHaveBeenCalled();
 
     contexto.definirAtividades([]);
@@ -355,7 +378,7 @@ test("operating days stay inside the edition year, weekends only, and keep days 
       method: "PUT", url: `/api/v1/editions/${diasId}/operating-days`, headers, payload: { dates: [] },
     });
     expect(comResponsavel.statusCode).toBe(409);
-    expect(comResponsavel.json().message).toMatch(/responsáveis de apresentação/);
+    expect(comResponsavel.json().message).toMatch(/apresentações/);
     expect(comResponsavel.json().message).toMatch(/09\/01\/2027/);
     expect(contexto.dayUpsert).not.toHaveBeenCalled();
 

@@ -92,7 +92,7 @@ beforeAll(async () => {
   await concederAcessoDePapel(ctx.db, other.id, coordination.volunteerId, "COORDINATION");
   await montarEstruturaDeTeste(ctx.db, edition.id);
   await montarEstruturaDeTeste(ctx.db, other.id);
-  await ctx.db.editionOperatingDay.create({ data: { editionId: edition.id, date: new Date("2091-06-15T00:00:00.000Z") } });
+  await ctx.db.editionOperatingDay.create({ data: { editionId: edition.id, date: new Date("2091-06-16T00:00:00.000Z") } });
   const six = await ctx.db.classroom.findFirstOrThrow({ where: { editionId: edition.id, ageGroup: "6" } });
   const eight = await ctx.db.classroom.findFirstOrThrow({ where: { editionId: edition.id, ageGroup: "8" } });
   const kitchenTeam = await ctx.db.team.findFirstOrThrow({ where: { editionId: edition.id, name: "Cozinha" } });
@@ -217,12 +217,12 @@ it("um voluntário novo fica sem módulos até a concessão ser gravada", async 
   expect((await ctx.post("auth/password", { currentPassword: senhaInicial, newPassword: senhaNova }, cookie)).statusCode).toBe(204);
   const session = String((await ctx.post("auth/login", { username, password: senhaNova }, "")).headers["set-cookie"]).split(";")[0];
   expect((await ctx.get(`editions/${ctx.editionId}/classrooms`, session)).statusCode).toBe(403);
-  expect((await ctx.get(`editions/${ctx.editionId}/calls?date=2091-06-15`, session)).statusCode).toBe(403);
+  expect((await ctx.get(`editions/${ctx.editionId}/calls?date=2091-06-16`, session)).statusCode).toBe(403);
 
   await salvarConcessoes(ctx.db, ctx.editionId, volunteerId, [concessao("children:read", "classrooms", [ctx.eightId])]);
   expect((await ctx.get(`editions/${ctx.editionId}/children/${ctx.childEight}`, session)).statusCode).toBe(200);
   expect((await ctx.get(`editions/${ctx.editionId}/children/${ctx.childSix}`, session)).statusCode).toBe(404);
-  expect((await ctx.get(`editions/${ctx.editionId}/calls?date=2091-06-15`, session)).statusCode).toBe(403);
+  expect((await ctx.get(`editions/${ctx.editionId}/calls?date=2091-06-16`, session)).statusCode).toBe(403);
   expect((await ctx.get(`editions/${ctx.otherEditionId}/children/${ctx.childEight}`, session)).statusCode).toBe(403);
   const gravadas = await ctx.db.editionPermission.findMany({ where: { volunteerId }, select: { permission: true } });
   expect(gravadas.map((row) => row.permission)).toEqual(["children:read"]);
@@ -271,13 +271,13 @@ it("delegado não atravessa edição, turma, equipe nem a coordenação geral", 
   }, ctx.delegate)).statusCode).toBe(204);
 
   expect((await ctx.post(`editions/${ctx.editionId}/presentation-assignments`, {
-    date: "2091-06-15", kind: "MUSIC", classroomId: ctx.sixId,
+    date: "2091-06-16", kind: "MUSIC", classroomId: ctx.sixId,
   }, ctx.coord)).statusCode).toBe(201);
   expect((await ctx.post(`editions/${ctx.editionId}/presentation-assignments`, {
-    date: "2091-06-15", kind: "THEATER", classroomId: ctx.eightId,
+    date: "2091-06-16", kind: "THEATER", classroomId: ctx.eightId,
   }, ctx.coord)).statusCode).toBe(201);
   expect((await ctx.post(`editions/${ctx.editionId}/presentation-assignments`, {
-    date: "2091-06-15", kind: "PRAYER", prayerMoment: "OPENING", freeResponsible: "Maria Souza",
+    date: "2091-06-16", kind: "PRAYER", prayerMoment: "OPENING", freeResponsible: "Maria Souza",
   }, ctx.coord)).statusCode).toBe(201);
   const recorte = await ctx.get(`editions/${ctx.editionId}/presentation-assignments`, ctx.delegate);
   expect(recorte.json().assignments.map((item: { classroomId: string | null }) => item.classroomId)).toEqual([ctx.sixId]);
@@ -288,8 +288,8 @@ it("delegado não atravessa edição, turma, equipe nem a coordenação geral", 
 
   const monitor = await ctx.db.volunteer.create({ data: { fullName: `Monitor Cozinha ${ctx.suffix}` } });
   await ctx.db.editionAssignment.create({ data: { editionId: ctx.editionId, volunteerId: monitor.id, role: "MONITOR", teamId: ctx.kitchenTeamId } });
-  expect((await ctx.put(`editions/${ctx.editionId}/staff`, { date: "2091-06-15", marks: [{ volunteerId: monitor.id, status: "PRESENT" }] }, ctx.kitchen)).statusCode).toBe(204);
-  expect((await ctx.put(`editions/${ctx.editionId}/staff`, { date: "2091-06-15", marks: [{ volunteerId: ctx.candidateVolunteerId, status: "PRESENT" }] }, ctx.kitchen)).statusCode).toBe(403);
+  expect((await ctx.put(`editions/${ctx.editionId}/staff`, { date: "2091-06-16", marks: [{ volunteerId: monitor.id, status: "PRESENT" }] }, ctx.kitchen)).statusCode).toBe(204);
+  expect((await ctx.put(`editions/${ctx.editionId}/staff`, { date: "2091-06-16", marks: [{ volunteerId: ctx.candidateVolunteerId, status: "PRESENT" }] }, ctx.kitchen)).statusCode).toBe(403);
 });
 
 it("cargo sem a permissão não revela compra nem ocorrência de outra turma", async () => {

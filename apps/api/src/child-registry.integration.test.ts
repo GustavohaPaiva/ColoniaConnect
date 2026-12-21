@@ -72,6 +72,7 @@ beforeAll(async () => {
     await ctx.db.editionAssignment.create({ data: { editionId, volunteerId: coordination.volunteerId, role: "COORDINATION" } });
     await concederAcessoDePapel(ctx.db, editionId, coordination.volunteerId, "COORDINATION");
     await montarEstruturaDeTeste(ctx.db, editionId);
+    await ctx.db.editionOperatingDay.create({ data: { editionId, date: new Date(`${reference}T00:00:00.000Z`) } });
   }
   ctx.room = async (editionId, ageGroup) => ctx.db.classroom.findFirstOrThrow({ where: { editionId, ageGroup }, select: { id: true, name: true } });
   const eight = await ctx.room(ctx.editionA, "8");
@@ -286,6 +287,7 @@ it("persists address and neuro profile, edits them, and keeps them off lists", a
       ageReferenceDate: new Date(`${referenceDate}T00:00:00.000Z`),
     },
   });
+  await ctx.db.editionOperatingDay.create({ data: { editionId: edition.id, date: new Date(`${referenceDate}T00:00:00.000Z`) } });
   const staff = await ctx.db.editionAssignment.findMany({
     where: { editionId: ctx.editionA, role: { in: ["COORDINATION", "CLASS_COORDINATOR", "KITCHEN"] } },
     select: { volunteerId: true, role: true, classroom: { select: { ageGroup: true } } },

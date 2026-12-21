@@ -67,8 +67,9 @@ test("a chamada só fica encerrada quando está completa e fechada", () => {
 
 test("o dia oficial libera registro e a consulta fora da lista continua visível", () => {
   expect(diaPermiteRegistro(["2027-01-16", "2027-01-18"], "2027-01-16")).toBe(true);
+  expect(diaPermiteRegistro(["2027-01-12", "2027-01-16"], "2027-01-12")).toBe(false);
   expect(diaPermiteRegistro(["2027-01-16"], "2027-01-17")).toBe(false);
-  expect(opcoesDiaChamada(["2027-01-18", "2027-01-16"], "2027-01-16").map((item) => item.valor)).toEqual(["2027-01-16", "2027-01-18"]);
+  expect(opcoesDiaChamada(["2027-01-12", "2027-01-17", "2027-01-16"], "2027-01-16").map((item) => item.valor)).toEqual(["2027-01-16", "2027-01-17"]);
   expect(opcoesDiaChamada(["2027-01-16"], "2027-01-17")[0]).toMatchObject({ valor: "2027-01-17", rotulo: "17/01/2027 · consulta" });
 });
 

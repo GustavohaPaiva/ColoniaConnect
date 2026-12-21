@@ -20,6 +20,12 @@ Coordenação geral com vínculo ativo em qualquer edição administra o catálo
 
 Pedido de tarefa para outra turma ou equipe, feito por quem tem `tasks:write`, nasce aguardando aprovação. Concluir e reabrir continuam dentro da abrangência gravada.
 
+Ocorrências de criança exigem `occurrences:read` e a abrangência da turma. `children:read` sozinha abre a ficha e não devolve o histórico de ocorrências. O relatório operacional inclui ocorrências só quando essa leitura existe; o rótulo da tela acompanha essa regra.
+
+Observações da ficha do voluntário usam `volunteers:read` para ler e `volunteers:write` para registrar. Ocorrências de voluntário não entram na matriz: só a coordenação geral com `edition_access.kind = COORDINATION` ativo naquela edição lê e registra. A listagem do cadastro e o histórico da ficha ficam restritos às edições em que a pessoa tem acesso ativo e `volunteers:read`. Contagem, prévia de exclusão e auditoria não devolvem título nem texto confidencial.
+
+A cópia de permissões replica só o que o ator pode conceder, na edição de destino, e só a partir de um acesso ativo. Delegado não amplia as próprias concessões, não altera a coordenação geral e não atravessa outra edição. A gravação das permissões trava o acesso da pessoa na mesma transação.
+
 ## Validação em 17/12/2026
 
 O banco usado foi o descartável `colonia_permissoes`, em `127.0.0.1:55432`. Naquela data, o banco remoto ainda não tinha esta migração. Em 18/12/2026 a leitura do projeto Supabase `colonia-connect-dev` mostrou a migração já registrada. O detalhe está em [Publicação](publicacao.md).
@@ -31,7 +37,7 @@ O banco usado foi o descartável `colonia_permissoes`, em `127.0.0.1:55432`. Naq
 
 ## Publicação
 
-A ordem antiga, que publicava o código antes da migração de permissões, não vale mais. A API atual lê `users.general_coordination`, `edition_access` e `edition_permissions`. Sem essas estruturas, a identificação da sessão falha. O banco remoto já tem as três primeiras migrações desta série. Falta `20261218180000_edition_close_and_access_authority`, e ela precisa entrar antes do processo novo da API. O procedimento, o backup e a recuperação estão em [Publicação](publicacao.md).
+A ordem antiga, que publicava o código antes da migração de permissões, não vale mais. A API atual lê `users.general_coordination`, `edition_access` e `edition_permissions`. Sem essas estruturas, a identificação da sessão falha. O banco remoto já tem as migrações até `20261218180000_edition_close_and_access_authority`. Faltam `20261221120000_volunteer_notes_and_history` e `20261221130000_staff_attendance_change_fks`, e elas precisam entrar antes do processo novo da API. O procedimento, o backup e a recuperação estão em [Publicação](publicacao.md).
 
 A conta de execução é a dona das tabelas no banco remoto atual, o papel `postgres`. `anon` e `authenticated` não têm SELECT em `colonia.users` nem nas tabelas novas. A escrita em `audit_logs.details` já existe.
 
@@ -42,7 +48,8 @@ A conta de execução é a dona das tabelas no banco remoto atual, o papel `post
 - Coordenação geral com vínculo ativo administra o catálogo de edições e as operações de conta que o código marca como globais. O cargo permanente, sozinho, cria a próxima edição e não opera outra edição nem uma edição encerrada. A conta de outra coordenação continua protegida contra delegados.
 - Consulta de matrícula fora das turmas do acesso responde 403. A mensagem antiga, que revelava vínculo com outra turma, saiu.
 - `GET /teams`, para quem tem `tasks:read`, devolve os nomes de todas as equipes da edição.
-- Quem lê a criança da própria turma ainda vê os campos de cuidado dessa ficha. O histórico de outras edições exige `children:registry`.
+- Quem lê a criança da própria turma ainda vê os campos de cuidado dessa ficha. O histórico de outras edições exige `children:registry`. O histórico de ocorrências exige `occurrences:read` na turma correspondente.
+- Ocorrências de voluntário não aparecem para quem só tem `volunteers:read`.
 - Rodar de novo a carga local (`npx tsx scripts/seed-local.ts`) regrava, nos usuários locais, a matriz antiga do papel.
 
 ## Contas

@@ -54,20 +54,21 @@ function aoTeclar(evento: KeyboardEvent<HTMLDivElement>, enviando: boolean, aoFe
   }
 }
 
-export function DialogoEdicao({ titulo, descricao, identificacao, aoFechar, enviando, ampla = false, children }: {
+export function DialogoEdicao({ titulo, descricao, identificacao, aoFechar, enviando, ampla = false, painelAmplo = false, children }: {
   titulo: string;
   descricao: string;
   identificacao: string;
   aoFechar: () => void;
   enviando: boolean;
   ampla?: boolean;
+  painelAmplo?: boolean;
   children: ReactNode;
 }) {
   const tituloId = useId();
   const descricaoId = useId();
   const dialogo = usarDialogo(aoFechar, enviando);
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-[#162b4666] p-3 sm:items-center" onMouseDown={(evento) => { if (evento.target === evento.currentTarget && !enviando) aoFechar(); }}>
+    <div className={cn("fixed inset-0 z-[70] flex items-end justify-center bg-[#162b4666] sm:items-center", painelAmplo ? "p-0 sm:p-3" : "p-3")} onMouseDown={(evento) => { if (evento.target === evento.currentTarget && !enviando) aoFechar(); }}>
       <div
         ref={dialogo}
         role="dialog"
@@ -75,13 +76,15 @@ export function DialogoEdicao({ titulo, descricao, identificacao, aoFechar, envi
         aria-labelledby={tituloId}
         aria-describedby={descricaoId}
         className={cn(
-          "flex w-full flex-col overflow-hidden rounded-[28px] border border-[#d5e6f6] bg-[#f4f8fc] text-foreground shadow-[0_24px_60px_#18324b33]",
-          ampla ? "max-h-[min(92dvh,48rem)] max-w-2xl" : "max-h-[min(92dvh,40rem)] max-w-lg",
+          "flex w-full flex-col overflow-hidden border border-[#d5e6f6] bg-[#f4f8fc] text-foreground shadow-[0_24px_60px_#18324b33]",
+          painelAmplo
+            ? "h-dvh max-h-dvh rounded-none sm:h-auto sm:max-h-[min(92dvh,52rem)] sm:max-w-4xl sm:rounded-[28px]"
+            : cn("rounded-[28px]", ampla ? "max-h-[min(92dvh,48rem)] max-w-2xl" : "max-h-[min(92dvh,40rem)] max-w-lg"),
         )}
         onMouseDown={(evento) => evento.stopPropagation()}
         onKeyDown={(evento) => aoTeclar(evento, enviando, aoFechar)}
       >
-        <header className="relative overflow-hidden border-b border-[#d7e6f5] bg-[linear-gradient(120deg,#eef6fd,#ffffff_72%)] px-5 py-5 sm:px-6">
+        <header className="relative shrink-0 overflow-hidden border-b border-[#d7e6f5] bg-[linear-gradient(120deg,#eef6fd,#ffffff_72%)] px-5 py-5 sm:px-6">
           <p className="text-[11px] font-bold tracking-[0.16em] text-brand">{identificacao}</p>
           <h2 id={tituloId} className="mt-1 text-xl font-bold tracking-[-0.4px] text-[#243b56] sm:text-2xl">{titulo}</h2>
           <p id={descricaoId} className="mt-1 max-w-xl text-sm leading-relaxed text-[#5d738c]">{descricao}</p>

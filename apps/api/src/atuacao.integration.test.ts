@@ -58,7 +58,7 @@ beforeAll(async () => {
   ctx.db = connectDatabase(databaseUrl);
   ctx.app = await createApp(ctx.db, origin, { authMax: 400 });
   ctx.suffix = randomUUID().slice(0, 8);
-  ctx.day = "2098-01-10";
+  ctx.day = "2098-01-11";
   const passwordHash = await hashPassword(`senha-local-${ctx.suffix}-ok`);
   ctx.post = (path, payload, cookie) => ctx.app.inject({ method: "POST", url: `/api/v1/${path}`, headers: { origin, cookie, "content-type": "application/json" }, payload });
   ctx.put = (path, payload, cookie) => ctx.app.inject({ method: "PUT", url: `/api/v1/${path}`, headers: { origin, cookie, "content-type": "application/json" }, payload });
@@ -82,6 +82,7 @@ beforeAll(async () => {
   ctx.editionId = edition.id;
   ctx.otherEditionId = other.id;
   await ctx.db.editionOperatingDay.create({ data: { editionId: edition.id, date: new Date(`${ctx.day}T00:00:00.000Z`) } });
+  await ctx.db.editionOperatingDay.create({ data: { editionId: other.id, date: new Date("2099-01-11T00:00:00.000Z") } });
   await montarEstruturaDeTeste(ctx.db, edition.id);
   await montarEstruturaDeTeste(ctx.db, other.id);
   const dez = await ctx.db.classroom.findFirstOrThrow({ where: { editionId: edition.id, ageGroup: "10" } });
@@ -194,7 +195,7 @@ it("separa conta sem acesso, sem participação, acesso revogado e permissões p
   expect((await ctx.get(`editions/${ctx.editionId}/classrooms`, ctx.outro)).statusCode).toBe(200);
   expect((await ctx.get(`editions/${ctx.otherEditionId}/classrooms`, ctx.outro)).statusCode).toBe(403);
   expect((await ctx.get(`editions/${ctx.editionId}/kitchen?date=${ctx.day}`, ctx.outro)).statusCode).toBe(403);
-  expect((await ctx.get(`editions/${ctx.otherEditionId}/kitchen?date=2099-01-10`, ctx.outro)).statusCode).toBe(200);
+  expect((await ctx.get(`editions/${ctx.otherEditionId}/kitchen?date=2099-01-11`, ctx.outro)).statusCode).toBe(200);
 
   const acessos = await ctx.get(`editions/${ctx.editionId}/access`, ctx.coord);
   expect(acessos.statusCode, acessos.body).toBe(200);

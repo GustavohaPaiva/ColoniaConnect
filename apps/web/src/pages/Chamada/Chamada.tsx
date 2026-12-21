@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { operationalDayForModules, operationalEditionDays } from "@colonia/shared";
 import { Alerta } from "@/components/ui/Alerta";
 import { EstadoConsulta } from "@/components/ui/EstadoConsulta";
 import { Vazio } from "@/components/ui/Vazio";
@@ -31,15 +32,17 @@ const semChamadas: RespostaChamadas = { date: "", calls: [], visitors: null };
 const semEquipe: RespostaEquipe = { date: "", present: 0, unmarked: 0, people: [] };
 
 export function Chamada({ edicao, dia, definirDia }: PropriedadesPagina) {
+  const diasOperacionais = operationalEditionDays(edicao.operatingDays);
+  const diaOperacional = operationalDayForModules(edicao.operatingDays, dia);
   const veCriancas = podeAcompanharCriancas(edicao.permissions);
   const veEquipe = podeAcompanharEquipe(edicao.permissions);
   const chamadas = useRecurso(
-    () => veCriancas ? listarChamadas(edicao.id, dia) : Promise.resolve({ ...semChamadas, date: dia }),
-    [edicao.id, dia, veCriancas],
+    () => diaOperacional && veCriancas ? listarChamadas(edicao.id, diaOperacional) : Promise.resolve({ ...semChamadas, date: diaOperacional }),
+    [edicao.id, diaOperacional, veCriancas],
   );
   const equipe = useRecurso(
-    () => veEquipe ? listarEquipeDia(edicao.id, dia) : Promise.resolve({ ...semEquipe, date: dia }),
-    [edicao.id, dia, veEquipe],
+    () => diaOperacional && veEquipe ? listarEquipeDia(edicao.id, diaOperacional) : Promise.resolve({ ...semEquipe, date: diaOperacional }),
+    [edicao.id, diaOperacional, veEquipe],
   );
   const lista = chamadas.dados?.calls ?? [];
   const resumo = chamadas.dados ? resumirChamadas(lista) : null;
@@ -48,10 +51,10 @@ export function Chamada({ edicao, dia, definirDia }: PropriedadesPagina) {
   const [turmaAberta, setTurmaAberta] = useState<string | null>(null);
   const [linhaEmFoco, setLinhaEmFoco] = useState<string | null>(null);
   const chamadaAberta = lista.find((chamada) => chamada.id === turmaAberta) ?? null;
-  const podeRegistrar = podeMarcarChamada(edicao.permissions, edicao.readOnly, edicao.operatingDays, dia);
-  const podeEncerrar = podeEncerrarChamada(edicao.permissions, edicao.readOnly, edicao.operatingDays, dia);
-  const podeReabrir = podeReabrirChamada(edicao.permissions, edicao.readOnly, edicao.operatingDays, dia);
-  const podeEquipe = podeMarcarEquipe(edicao.permissions, edicao.readOnly, edicao.operatingDays, dia);
+  const podeRegistrar = podeMarcarChamada(edicao.permissions, edicao.readOnly, edicao.operatingDays, diaOperacional);
+  const podeEncerrar = podeEncerrarChamada(edicao.permissions, edicao.readOnly, edicao.operatingDays, diaOperacional);
+  const podeReabrir = podeReabrirChamada(edicao.permissions, edicao.readOnly, edicao.operatingDays, diaOperacional);
+  const podeEquipe = podeMarcarEquipe(edicao.permissions, edicao.readOnly, edicao.operatingDays, diaOperacional);
   const carregandoChamadas = chamadas.carregando && !chamadas.dados;
   const carregandoEquipe = equipe.carregando && !equipe.dados;
   const carregandoDestaque = veCriancas ? carregandoChamadas : carregandoEquipe;
@@ -59,7 +62,7 @@ export function Chamada({ edicao, dia, definirDia }: PropriedadesPagina) {
   return (
     <div className="grid gap-4">
       <CartaoApresentacao papel={edicao.role} veCriancas={veCriancas} carregando={carregandoDestaque} resumo={resumo} presentesEquipe={resumoEquipe?.presentes ?? null} />
-      <SeletorDiaChamada diasOficiais={edicao.operatingDays} dia={dia} aoMudar={definirDia} />
+      <SeletorDiaChamada diasOficiais={diasOperacionais} dia={diaOperacional} aoMudar={definirDia} />
       {veCriancas ? (
         <EstadoConsulta erro={chamadas.erro} carregando={carregandoChamadas} rotulo="Carregando as chamadas…">
           {resumo ? (
@@ -89,9 +92,9 @@ export function Chamada({ edicao, dia, definirDia }: PropriedadesPagina) {
                   podeRegistrar={podeRegistrar}
                   podeEncerrar={podeEncerrar}
                   podeReabrir={podeReabrir}
-                  aoMarcar={(enrollmentId, status) => marcarChamada(edicao.id, chamadaAberta.id, dia, enrollmentId, status).then(() => { chamadas.recarregar(); })}
-                  aoEncerrar={() => encerrarChamada(edicao.id, chamadaAberta.id, dia).then(() => { chamadas.recarregar(); })}
-                  aoReabrir={(justificativa) => reabrirChamada(edicao.id, chamadaAberta.id, dia, justificativa).then(() => { chamadas.recarregar(); })}
+                  aoMarcar={(enrollmentId, status) => marcarChamada(edicao.id, chamadaAberta.id, diaOperacional, enrollmentId, status).then(() => { chamadas.recarregar(); })}
+                  aoEncerrar={() => encerrarChamada(edicao.id, chamadaAberta.id, diaOperacional).then(() => { chamadas.recarregar(); })}
+                  aoReabrir={(justificativa) => reabrirChamada(edicao.id, chamadaAberta.id, diaOperacional, justificativa).then(() => { chamadas.recarregar(); })}
                 />
               ) : lista.length ? (
                 <div className="grid gap-2">
@@ -113,7 +116,7 @@ export function Chamada({ edicao, dia, definirDia }: PropriedadesPagina) {
               papel={edicao.role}
               pessoas={pessoas}
               podeRegistrar={podeEquipe}
-              aoMarcar={(volunteerId, status) => marcarEquipe(edicao.id, dia, volunteerId, status).then(() => { equipe.recarregar(); })}
+              aoMarcar={(volunteerId, status) => marcarEquipe(edicao.id, diaOperacional, volunteerId, status).then(() => { equipe.recarregar(); })}
             />
           ) : null}
         </EstadoConsulta>
@@ -121,8 +124,8 @@ export function Chamada({ edicao, dia, definirDia }: PropriedadesPagina) {
       {podeRegistrarVisitantes(edicao.permissions) ? (
         <RegistroVisitantes
           quantidadeAtual={chamadas.dados?.visitors ?? null}
-          podeSalvar={podeRegistrarVisitantes(edicao.permissions) && !edicao.readOnly && diaPermiteRegistro(edicao.operatingDays, dia)}
-          aoSalvar={(quantidade) => salvarVisitantes(edicao.id, dia, quantidade).then(() => { chamadas.recarregar(); })}
+          podeSalvar={podeRegistrarVisitantes(edicao.permissions) && !edicao.readOnly && diaPermiteRegistro(edicao.operatingDays, diaOperacional)}
+          aoSalvar={(quantidade) => salvarVisitantes(edicao.id, diaOperacional, quantidade).then(() => { chamadas.recarregar(); })}
         />
       ) : null}
     </div>

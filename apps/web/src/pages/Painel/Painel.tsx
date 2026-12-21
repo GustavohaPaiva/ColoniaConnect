@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { todayInSaoPaulo } from "@colonia/shared";
+import { isPreparatoryDate, operationalEditionDays, todayInSaoPaulo } from "@colonia/shared";
 import type { PropriedadesPagina } from "@/types/pagina";
 import { CronogramaDia } from "./components/CronogramaDia";
 import { ResponsaveisApresentacoes } from "./components/ResponsaveisApresentacoes";
@@ -22,6 +22,8 @@ export function Painel({ edicao, dia, definirDia }: PropriedadesPagina) {
     if (forcarSugerido && escolha !== sugerido) setEscolha(sugerido);
   }
   const diaVisivel = forcarSugerido || !dias.includes(escolha) ? sugerido : escolha;
+  const diaPreparatorio = isPreparatoryDate(diaVisivel);
+  const diasOperacionais = operationalEditionDays(dias);
 
   useEffect(() => {
     if (diaVisivel && dia !== diaVisivel) definirDia(diaVisivel);
@@ -36,7 +38,9 @@ export function Painel({ edicao, dia, definirDia }: PropriedadesPagina) {
       <SeletorDiaPainel dias={dias} dia={diaVisivel} aoMudar={escolherDia} />
       {dias.length > 0 ? (
         <>
-          <ResponsaveisApresentacoes edicao={edicao} dias={dias} dia={diaVisivel} definirDia={escolherDia} />
+          {diaPreparatorio ? null : (
+            <ResponsaveisApresentacoes edicao={edicao} dias={diasOperacionais} dia={diaVisivel} definirDia={escolherDia} />
+          )}
           <CronogramaDia edicao={edicao} dias={dias} dia={diaVisivel} definirDia={escolherDia} />
         </>
       ) : null}

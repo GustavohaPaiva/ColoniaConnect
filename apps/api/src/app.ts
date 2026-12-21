@@ -12,6 +12,7 @@ import { registerDistribution } from "./distribuicao-routes.js";
 import { registerOrganization } from "./organizacao-routes.js";
 import { registerPeople } from "./people-routes.js";
 import { registerVolunteers } from "./volunteer-routes.js";
+import { registerVolunteerNotes } from "./volunteer-notes-routes.js";
 import { registerPresentations } from "./presentation-routes.js";
 import { registerDiary } from "./diary-routes.js";
 import { registerWork } from "./work-routes.js";
@@ -32,7 +33,7 @@ export async function createApp(db: PrismaClient, origin: string, options?: AppO
     throw new Error("APP_ORIGIN deve ser uma origem HTTPS ou localhost em desenvolvimento.");
   }
   const app = Fastify({
-    logger: { level: process.env.LOG_LEVEL ?? "info", redact: ["req.body.password", "req.body.currentPassword", "req.body.newPassword", "req.body.temporaryPassword", "req.body.receiptBase64", "req.body.logoBase64", "req.body.neuro", "req.body.neuro.condition", "req.body.neuro.notes", "req.body.neuroCondition", "req.body.neuroNotes", "req.body.body", "req.body.title"] },
+    logger: { level: process.env.LOG_LEVEL ?? "info", redact: ["req.body.password", "req.body.currentPassword", "req.body.newPassword", "req.body.temporaryPassword", "req.body.receiptBase64", "req.body.logoBase64", "req.body.neuro", "req.body.neuro.condition", "req.body.neuro.notes", "req.body.neuroCondition", "req.body.neuroNotes", "req.body.body", "req.body.title", "req.body.description"] },
     bodyLimit: 3 * 1024 * 1024,
   });
   await app.register(cookie);
@@ -172,6 +173,7 @@ export async function createApp(db: PrismaClient, origin: string, options?: AppO
   const agora = options?.now ?? (() => new Date());
   registerPeople(app, db, access);
   registerVolunteers(app, db, access);
+  registerVolunteerNotes(app, db, access);
   registerColony(app, db, access, { now: agora, beforeEditionCloseCommit: options?.beforeEditionCloseCommit });
   registerOrganization(app, db, access);
   registerDistribution(app, db, access);

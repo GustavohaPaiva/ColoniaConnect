@@ -73,7 +73,7 @@ export function FiltrosCriancas({ edicao, edicoes, aoEscolherEdicao, coordenacao
           </Campo>
           {coordenacao ? (
             <Campo rotulo="Turma da edição">
-              <Seletor valor={filtros.classroomId} aoMudar={(valor) => aoFiltrar("classroomId", valor)} opcoes={[{ valor: "", rotulo: "Todas as turmas" }, ...turmas.map((turma) => ({ valor: turma.id, rotulo: turma.active === false ? `${turma.name} (inativa)` : turma.name }))]} />
+              <Seletor valor={filtros.classroomId} aoMudar={(valor) => aoFiltrar("classroomId", valor)} opcoes={[{ valor: "", rotulo: "Todas as turmas" }, ...turmas.map((turma) => ({ valor: turma.id, rotulo: turma.name }))]} />
             </Campo>
           ) : null}
           {coordenacao ? (

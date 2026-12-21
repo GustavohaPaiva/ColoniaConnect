@@ -32,6 +32,7 @@ function TelaCriancas({ edicao, edicoes = [], aoEscolherEdicao }: Pick<Proprieda
   const podeExcluirFicha = permite(edicao, "children:delete") && !edicao.readOnly;
   const podeConfirmarFicha = permite(edicao, "enrollments:manage") && !edicao.readOnly;
   const podeRegistrarOcorrencia = permite(edicao, "occurrences:write") && !edicao.readOnly;
+  const podeLerOcorrencias = permite(edicao, "occurrences:read");
 
   useEffect(() => {
     const anterior = fichaAnterior.current;
@@ -75,6 +76,7 @@ function TelaCriancas({ edicao, edicoes = [], aoEscolherEdicao }: Pick<Proprieda
         podeExcluir={podeExcluirFicha}
         podeConfirmar={podeConfirmarFicha}
         podeRegistrar={podeRegistrarOcorrencia}
+        podeLerOcorrencias={podeLerOcorrencias}
         aoVoltar={tela.fecharFicha}
         aoAtualizar={() => {
           tela.detalhe.recarregar();

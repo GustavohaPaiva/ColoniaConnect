@@ -95,6 +95,10 @@ function patch(path: string, payload: object, cookie: string) {
   return app.inject({ method: "PATCH", url: `/api/v1/${path}`, headers: { origin, cookie, "content-type": "application/json" }, payload });
 }
 
+function put(path: string, payload: object, cookie: string) {
+  return app.inject({ method: "PUT", url: `/api/v1/${path}`, headers: { origin, cookie, "content-type": "application/json" }, payload });
+}
+
 function get(path: string, cookie = "") {
   return app.inject({ method: "GET", url: `/api/v1/${path}`, headers: { cookie } });
 }
@@ -398,4 +402,117 @@ test("a substituição de coordenador é explícita, transacional e a remoção 
     "participation.updated",
   ]));
   expect(JSON.stringify(auditoria)).not.toContain(password);
+});
+
+test("o painel do destino salva dez funções, substitui, reativa e recusa lote parcial ou revisão antiga", async () => {
+  const sufixo = randomUUID().slice(0, 8);
+  const atual = await edicao(2126, `Painel ${sufixo}`);
+  const vizinha = await edicao(2127, `Outra ${sufixo}`);
+  const responsavel = await conta(`painel-${sufixo}`, atual.id, "COORDINATION");
+  const cookie = await entrar(responsavel.username);
+  const turma = await sala(atual.id, "6 anos", 6);
+  const cozinha = await db.team.create({ data: { editionId: atual.id, name: "Cozinha" } });
+  const pessoas = [];
+  for (let indice = 0; indice < 10; indice += 1) {
+    pessoas.push(await pessoa(`Pessoa ${indice + 1} Painel ${sufixo}`));
+  }
+  const funcoes = ["COORDINATOR", "SUPPORT", "MONITOR", "VOLUNTEER", "SUPPORT", "MONITOR", "VOLUNTEER", "SUPPORT", "MONITOR", "VOLUNTEER"] as const;
+  const vazio = await get(`editions/${atual.id}/destinations/classroom/${turma.id}/roster`, cookie);
+  expect(vazio.statusCode).toBe(200);
+  expect(vazio.json().revision).toBe("vazio");
+
+  const lote = await put(`editions/${atual.id}/destinations/classroom/${turma.id}/roster`, {
+    members: pessoas.map((item, indice) => ({ volunteerId: item.id, participationFunction: funcoes[indice] })),
+    expectedRevision: "vazio",
+  }, cookie);
+  expect(lote.statusCode).toBe(200);
+  expect(await db.participation.count({ where: { classroomId: turma.id, active: true } })).toBe(10);
+  expect(await db.participation.count({ where: { classroomId: turma.id, participationFunction: "COORDINATOR", active: true } })).toBe(1);
+  expect(await db.user.count({ where: { volunteerId: { in: pessoas.map((item) => item.id) } } })).toBe(0);
+
+  const revisao = lote.json().revision as string;
+  const coordenador = pessoas[0]!;
+  const novo = pessoas[1]!;
+  const semConfirmacao = await put(`editions/${atual.id}/destinations/classroom/${turma.id}/roster`, {
+    members: pessoas.map((item, indice) => ({
+      volunteerId: item.id,
+      participationFunction: indice === 0 ? "SUPPORT" : indice === 1 ? "COORDINATOR" : funcoes[indice],
+    })),
+    expectedRevision: revisao,
+  }, cookie);
+  expect(semConfirmacao.statusCode).toBe(409);
+  expect(await db.participation.findFirst({ where: { volunteerId: coordenador.id, classroomId: turma.id } })).toMatchObject({ participationFunction: "COORDINATOR", active: true });
+
+  const participacaoAtual = (await db.participation.findFirstOrThrow({ where: { volunteerId: coordenador.id, classroomId: turma.id } })).id;
+  const troca = await put(`editions/${atual.id}/destinations/classroom/${turma.id}/roster`, {
+    members: pessoas.map((item, indice) => ({
+      volunteerId: item.id,
+      participationFunction: indice === 0 ? "SUPPORT" : indice === 1 ? "COORDINATOR" : funcoes[indice],
+    })),
+    replacement: { participationId: participacaoAtual, participationFunction: "SUPPORT" },
+    expectedRevision: revisao,
+  }, cookie);
+  expect(troca.statusCode).toBe(200);
+  expect(await db.participation.findFirst({ where: { volunteerId: novo.id, classroomId: turma.id } })).toMatchObject({ participationFunction: "COORDINATOR", active: true });
+
+  const depoisTroca = troca.json().revision as string;
+  const removido = pessoas[9]!;
+  const semUltimo = await put(`editions/${atual.id}/destinations/classroom/${turma.id}/roster`, {
+    members: pessoas.slice(0, 9).map((item, indice) => ({
+      volunteerId: item.id,
+      participationFunction: indice === 0 ? "SUPPORT" : indice === 1 ? "COORDINATOR" : funcoes[indice],
+    })),
+    expectedRevision: depoisTroca,
+  }, cookie);
+  expect(semUltimo.statusCode).toBe(200);
+  const linhaRemovida = await db.participation.findFirstOrThrow({ where: { volunteerId: removido.id, classroomId: turma.id } });
+  expect(linhaRemovida.active).toBe(false);
+
+  const reincluido = await put(`editions/${atual.id}/destinations/classroom/${turma.id}/roster`, {
+    members: [
+      ...pessoas.slice(0, 9).map((item, indice) => ({
+        volunteerId: item.id,
+        participationFunction: indice === 0 ? "SUPPORT" as const : indice === 1 ? "COORDINATOR" as const : funcoes[indice]!,
+      })),
+      { volunteerId: removido.id, participationFunction: "MONITOR" },
+    ],
+    expectedRevision: semUltimo.json().revision,
+  }, cookie);
+  expect(reincluido.statusCode).toBe(200);
+  expect(await db.participation.findUnique({ where: { id: linhaRemovida.id } })).toMatchObject({ id: linhaRemovida.id, active: true, participationFunction: "MONITOR" });
+
+  const equipe = await put(`editions/${atual.id}/destinations/team/${cozinha.id}/roster`, {
+    members: [{ volunteerId: pessoas[2]!.id, participationFunction: "VOLUNTEER" }],
+    expectedRevision: "vazio",
+  }, cookie);
+  expect(equipe.statusCode).toBe(200);
+  expect(await db.participation.count({ where: { volunteerId: pessoas[2]!.id, active: true } })).toBe(2);
+
+  const antesFalha = await db.participation.count({ where: { classroomId: turma.id, active: true } });
+  const falha = await put(`editions/${atual.id}/destinations/classroom/${turma.id}/roster`, {
+    members: [
+      { volunteerId: pessoas[0]!.id, participationFunction: "VOLUNTEER" },
+      { volunteerId: randomUUID(), participationFunction: "MONITOR" },
+    ],
+    expectedRevision: reincluido.json().revision,
+  }, cookie);
+  expect(falha.statusCode).toBe(400);
+  expect(await db.participation.count({ where: { classroomId: turma.id, active: true } })).toBe(antesFalha);
+
+  const antiga = await put(`editions/${atual.id}/destinations/classroom/${turma.id}/roster`, {
+    members: [{ volunteerId: pessoas[0]!.id, participationFunction: "VOLUNTEER" }],
+    expectedRevision: "vazio",
+  }, cookie);
+  expect(antiga.statusCode).toBe(409);
+  expect(antiga.json().message).toMatch(/outra pessoa/);
+
+  const outraTurma = await sala(vizinha.id, "7 anos", 7);
+  const vizinho = await conta(`vizinho-painel-${sufixo}`, vizinha.id, "RECREATION", ["editions:read", "editions:edit"]);
+  const cookieVizinho = await entrar(vizinho.username);
+  expect((await get(`editions/${atual.id}/destinations/classroom/${turma.id}/roster`, cookieVizinho)).statusCode).toBe(403);
+  expect((await put(`editions/${atual.id}/destinations/classroom/${turma.id}/roster`, {
+    members: [{ volunteerId: pessoas[0]!.id, participationFunction: "VOLUNTEER" }],
+    expectedRevision: reincluido.json().revision,
+  }, cookieVizinho)).statusCode).toBe(403);
+  expect(await db.participation.count({ where: { classroomId: outraTurma.id } })).toBe(0);
 });

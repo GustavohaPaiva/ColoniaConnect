@@ -3,7 +3,7 @@ import { z } from "zod";
 import {
   activitySchema, activityUpdateSchema, audiencesOverlap, fromCents, isoDate, isoDateSchema, isFinanceTeamName, ledgerBalance,
   ageOn, ledgerSchema, occurrenceSchema, purchaseSchema, scheduleDecision, sponsorSchema, taskSchema, taskStartsPending,
-  todayInSaoPaulo, toCents, type ActivityView,
+  selectOperationalEditionDay, todayInSaoPaulo, toCents, type ActivityView,
 } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import type { createAccess, Scope } from "./access.js";
@@ -11,6 +11,7 @@ import { allows, allowsClassroom, allowsTeam, classroomClause, classroomsOf, sch
 import { pessoaNoDestino, rosterDaEdicao, voluntariosDistintos } from "./atuacao.js";
 import { notifyUsers, usersBy, usersWithGrant } from "./notify.js";
 import { simplePdf, spreadsheet } from "./pdf.js";
+import { assertOperationalEditionDay, assertOperationalReportDate, listOperatingDays } from "./dias-edicao.js";
 import { decodeFile, HttpError, readInput } from "./http.js";
 
 type Access = ReturnType<typeof createAccess>;
@@ -179,7 +180,16 @@ export function registerWork(app: FastifyInstance, db: PrismaClient, access: Acc
     if (!scope) return;
     const date = readInput(z.object({ date: isoDateSchema }).strict(), request.query).date;
     const visible = ordenarProgramacao((await activityRecords(db, editionId, date)).filter((item) => podeVerAtividade(scope, item.view)));
-    const conflicts = await db.scheduleConflict.findMany({ where: { editionId, localActivity: { createdById: classroomsOf(scope, "schedule:read") === "all" ? undefined : scope.actor.userId } }, include: { generalActivity: true, localActivity: true } });
+    const conflicts = await db.scheduleConflict.findMany({
+      where: {
+        editionId,
+        localActivity: {
+          date: new Date(`${date}T00:00:00.000Z`),
+          createdById: classroomsOf(scope, "schedule:read") === "all" ? undefined : scope.actor.userId,
+        },
+      },
+      include: { generalActivity: true, localActivity: true },
+    });
     return { activities: visible.map(publicarAtividade), conflicts: conflicts.map((conflict) => ({ general: { title: conflict.generalActivity.title, startTime: conflict.generalActivity.startTime, endTime: conflict.generalActivity.endTime }, local: { title: conflict.localActivity.title, startTime: conflict.localActivity.startTime, endTime: conflict.localActivity.endTime } })) };
   });
 
@@ -558,6 +568,13 @@ function defaultDate(scope: Scope, hoje = new Date()) {
   return today;
 }
 
+async function operationalReportDay(db: PrismaClient, scope: Scope, date: string | undefined, hoje: Date) {
+  const operating = await listOperatingDays(db, scope.edition.id);
+  const selected = date || selectOperationalEditionDay(operating, todayInSaoPaulo(hoje)) || defaultDate(scope, hoje);
+  assertOperationalReportDate(selected, operating);
+  return assertOperationalEditionDay(selected, operating, "Cadastre os dias oficiais de funcionamento antes de emitir o relatório operacional.");
+}
+
 async function reportRows(db: PrismaClient, scope: Scope, kind: string, date: string | undefined, classroomIds: "all" | readonly string[], hoje = new Date()) {
   const turma = classroomIds === "all" ? {} : { classroomId: { in: [...classroomIds] } };
   if (kind === "enrollments") {
@@ -565,12 +582,12 @@ async function reportRows(db: PrismaClient, scope: Scope, kind: string, date: st
     return [["Inscrições", scope.edition.name], ["Criança", "Nascimento", "Idade na edição", "Turma", "Situação"], ...rows.map((row) => [row.child.fullName, isoDate(row.child.birthDate), String(ageOn(isoDate(row.child.birthDate), isoDate(scope.edition.ageReferenceDate))), row.classroom?.name ?? "Sem turma", row.status])];
   }
   if (kind === "attendance") {
-    const day = date ?? defaultDate(scope, hoje);
+    const day = await operationalReportDay(db, scope, date, hoje);
     const rows = await db.enrollment.findMany({ where: { editionId: scope.edition.id, status: "CONFIRMED", ...turma }, include: { child: { select: { fullName: true } }, classroom: { select: { name: true } }, attendance: { where: { date: new Date(`${day}T00:00:00.000Z`) } } } });
     return [["Presença", day], ["Criança", "Turma", "Situação"], ...rows.map((row) => [row.child.fullName, row.classroom?.name ?? "", row.attendance[0]?.status === "PRESENT" ? "Presente" : row.attendance[0]?.status === "ABSENT" ? "Ausente" : "Não marcado"])];
   }
   if (kind === "kitchen") {
-    const day = date ?? defaultDate(scope, hoje);
+    const day = await operationalReportDay(db, scope, date, hoje);
     const pessoas = await voluntariosDistintos(db, scope.edition.id, "all");
     const presentes = await db.staffAttendance.findMany({ where: { editionId: scope.edition.id, date: new Date(`${day}T00:00:00.000Z`), status: "PRESENT" }, select: { volunteerId: true } });
     const voluntariosPresentes = new Set(presentes.map((mark) => mark.volunteerId).filter((id) => pessoas.has(id))).size;
@@ -584,10 +601,11 @@ async function reportRows(db: PrismaClient, scope: Scope, kind: string, date: st
   }
   const tasks = await db.task.findMany({ where: { editionId: scope.edition.id, ...(classroomIds === "all" ? {} : { OR: [{ targetClassroomId: { in: [...classroomIds] } }, { createdById: scope.actor.userId }] }) }, orderBy: { createdAt: "desc" } });
   const pessoas = await voluntariosDistintos(db, scope.edition.id, classroomIds);
-  const dia = date ?? defaultDate(scope, hoje);
+  const dia = await operationalReportDay(db, scope, date, hoje);
   const presentes = await db.staffAttendance.findMany({ where: { editionId: scope.edition.id, date: new Date(`${dia}T00:00:00.000Z`), status: "PRESENT" }, select: { volunteerId: true } });
   const voluntariosPresentes = new Set(presentes.map((mark) => mark.volunteerId).filter((id) => pessoas.has(id))).size;
-  const taskRows = [["Tarefas e ocorrências", scope.edition.name], ["Pessoas na edição", String(pessoas.size)], ["Pessoas presentes no dia", String(voluntariosPresentes)], ["Tarefa", "Situação", "Destino"], ...tasks.map((task) => [task.title, task.status, task.targetTeamId ? "Equipe" : "Turma"])];
+  const tituloOperacoes = allows(scope, "occurrences:read") ? "Tarefas e ocorrências" : "Tarefas";
+  const taskRows = [[tituloOperacoes, scope.edition.name], ["Pessoas na edição", String(pessoas.size)], ["Pessoas presentes no dia", String(voluntariosPresentes)], ["Tarefa", "Situação", "Destino"], ...tasks.map((task) => [task.title, task.status, task.targetTeamId ? "Equipe" : "Turma"])];
   if (!allows(scope, "occurrences:read")) return taskRows;
   const ocorrencias = classroomsOf(scope, "occurrences:read");
   const salas = ocorrencias === "all" ? classroomIds : classroomIds === "all" ? ocorrencias : classroomIds.filter((id) => ocorrencias.includes(id));

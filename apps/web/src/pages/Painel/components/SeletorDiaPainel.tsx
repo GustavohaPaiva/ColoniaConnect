@@ -1,4 +1,4 @@
-import { todayInSaoPaulo } from "@colonia/shared";
+import { isPreparatoryDate, todayInSaoPaulo } from "@colonia/shared";
 import { useEffect, useId, useRef } from "react";
 import { Vazio } from "@/components/ui/Vazio";
 import { cn } from "@/lib/utils";
@@ -46,6 +46,7 @@ export function SeletorDiaPainel({
               const itemRotulo = rotuloDiaColonia(iso);
               const ativo = iso === dia;
               const eHoje = iso === hoje;
+              const preparacao = isPreparatoryDate(iso);
               const nome = itemRotulo?.acessivel ?? iso;
               return (
                 <button
@@ -53,11 +54,11 @@ export function SeletorDiaPainel({
                   type="button"
                   role="radio"
                   aria-checked={ativo}
-                  aria-label={[nome, eHoje ? "hoje" : ""]
+                  aria-label={[nome, preparacao ? "preparação" : "", eHoje ? "hoje" : ""]
                     .filter(Boolean)
                     .join(", ")}
                   className={cn(
-                    "flex min-h-[5.25rem] min-w-[5.25rem] shrink-0 snap-start flex-col items-center justify-center rounded-xl px-2.5 py-2 text-center focus-visible:shadow-[0_0_0_3px_#287bcd33] focus-visible:outline-none md:min-w-0 md:grow md:shrink md:basis-0",
+                    "flex min-h-[5.75rem] min-w-[5.25rem] shrink-0 snap-start flex-col items-center justify-center rounded-xl px-2.5 py-2 text-center focus-visible:shadow-[0_0_0_3px_#287bcd33] focus-visible:outline-none md:min-w-0 md:grow md:shrink md:basis-0",
                     ativo
                       ? "bg-brand text-white"
                       : "bg-[#f8fbfe] text-[#344b65] shadow-[inset_0_0_0_1.5px_#d5e3f0] hover:bg-white hover:shadow-[inset_0_0_0_1.5px_#8ebbe0]",
@@ -88,6 +89,16 @@ export function SeletorDiaPainel({
                   >
                     {itemRotulo?.mes}
                   </span>
+                  {preparacao ? (
+                    <span
+                      className={cn(
+                        "mt-1 text-[10px] font-semibold tracking-wide",
+                        ativo ? "text-white/75" : "text-[#8aa0b5]",
+                      )}
+                    >
+                      Preparação
+                    </span>
+                  ) : null}
                   {eHoje ? (
                     <span
                       className={cn(

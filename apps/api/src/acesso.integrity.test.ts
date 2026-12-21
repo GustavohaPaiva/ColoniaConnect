@@ -320,3 +320,92 @@ test("administração delegada não amplia acesso e a edição encerrada não mu
   expect((await get(`editions/${atual.id}/classrooms`, gabi)).json().map((item: { id: string }) => item.id)).toEqual([salaA.id]);
   expect((await get(`editions/${paralela.id}/classrooms`, gabi)).statusCode).toBe(403);
 });
+
+test("a cópia de permissões fica em rascunho, respeita o teto e isola a edição", async () => {
+  const atual = await edicao(2149);
+  const outra = await edicao(2150);
+  const cookie = await entrar(coordenacaoUsuario);
+  const salaA = await sala(atual.id, "6 anos", 6);
+  const salaB = await sala(atual.id, "10 anos", 10);
+  const modelo = await pessoa("Iara Modelo");
+  const alvo = await pessoa("João Alvo");
+  const coordenacao = await pessoa("Lia Coordenação Cópia");
+  await db.participation.create({ data: { editionId: atual.id, volunteerId: modelo.id, participationFunction: "MONITOR", classroomId: salaA.id } });
+  await db.participation.create({ data: { editionId: atual.id, volunteerId: alvo.id, participationFunction: "VOLUNTEER", classroomId: salaB.id } });
+  expect((await post(`editions/${atual.id}/access`, {
+    volunteerId: modelo.id, username: `iara.${randomUUID().slice(0, 6)}`, active: true,
+    grants: [concessao("classrooms:read", "classrooms", [salaA.id]), concessao("children:read", "classrooms", [salaA.id]), concessao("finance:read", "all")],
+  }, cookie)).statusCode).toBe(201);
+  await db.user.create({ data: { username: `lia.coord.${randomUUID().slice(0, 6)}`, passwordHash, volunteerId: coordenacao.id } });
+  await db.editionAccess.create({ data: { editionId: atual.id, volunteerId: coordenacao.id, kind: "COORDINATION", active: true } });
+
+  const previa = await post(`editions/${atual.id}/access/copy-preview`, {
+    sourceVolunteerId: modelo.id, targetVolunteerId: alvo.id,
+  }, cookie);
+  expect(previa.statusCode).toBe(200);
+  expect(previa.json().grants).toEqual(expect.arrayContaining([
+    concessao("classrooms:read", "classrooms", [salaA.id]),
+    concessao("children:read", "classrooms", [salaA.id]),
+    concessao("finance:read", "all"),
+  ]));
+  expect(JSON.stringify(previa.json())).not.toMatch(/temporaryPassword|passwordHash/);
+  expect(await db.editionPermission.count({ where: { volunteerId: alvo.id } })).toBe(0);
+
+  const daCoordenacao = await post(`editions/${atual.id}/access/copy-preview`, {
+    sourceVolunteerId: coordenacao.id, targetVolunteerId: alvo.id,
+  }, cookie);
+  expect(daCoordenacao.statusCode).toBe(200);
+  expect(daCoordenacao.json().grants).toEqual([]);
+  expect(daCoordenacao.json().omitted[0].reason).toMatch(/coordenação geral/);
+
+  const delegado = await pessoa("Caio Delegado Cópia");
+  const criadoDelegado = await post(`editions/${atual.id}/access`, {
+    volunteerId: delegado.id, username: `caio.copia.${randomUUID().slice(0, 6)}`, active: true,
+    grants: [concessao("access:manage", "all"), concessao("classrooms:read", "classrooms", [salaA.id])],
+  }, cookie);
+  const sessao = await trocarSenha(criadoDelegado.json().username, criadoDelegado.json().temporaryPassword);
+  const limitada = await post(`editions/${atual.id}/access/copy-preview`, {
+    sourceVolunteerId: modelo.id, targetVolunteerId: alvo.id,
+  }, sessao);
+  expect(limitada.statusCode).toBe(200);
+  expect(limitada.json().grants.map((item: { permission: string }) => item.permission)).toEqual(["classrooms:read"]);
+  expect(limitada.json().omitted.map((item: { permission: string }) => item.permission).sort()).toEqual(["children:read", "finance:read"]);
+  expect((await post(`editions/${outra.id}/access/copy-preview`, {
+    sourceVolunteerId: modelo.id, targetVolunteerId: alvo.id,
+  }, sessao)).statusCode).toBe(403);
+
+  const criadoAlvo = await post(`editions/${atual.id}/access`, {
+    volunteerId: alvo.id, username: `joao.${randomUUID().slice(0, 6)}`, active: true,
+    grants: limitada.json().grants,
+  }, cookie);
+  expect(criadoAlvo.statusCode).toBe(201);
+  expect((await put(`editions/${atual.id}/access/${alvo.id}/permissions`, {
+    grants: [concessao("classrooms:read", "classrooms", [salaA.id])],
+  }, cookie)).statusCode).toBe(200);
+
+  const semTurma = await pessoa("Nina Sem Turma");
+  const propria = await post(`editions/${atual.id}/access/copy-preview`, {
+    sourceVolunteerId: modelo.id, targetVolunteerId: semTurma.id,
+  }, cookie);
+  expect(propria.statusCode).toBe(200);
+  const origemPropria = await put(`editions/${atual.id}/access/${modelo.id}/permissions`, {
+    grants: [concessao("classrooms:read", "own")],
+  }, cookie);
+  expect(origemPropria.statusCode).toBe(200);
+  const copiaPropria = await post(`editions/${atual.id}/access/copy-preview`, {
+    sourceVolunteerId: modelo.id, targetVolunteerId: alvo.id,
+  }, cookie);
+  expect(copiaPropria.json().grants).toEqual([concessao("classrooms:read", "own")]);
+  const copiaSemTurma = await post(`editions/${atual.id}/access/copy-preview`, {
+    sourceVolunteerId: modelo.id, targetVolunteerId: semTurma.id,
+  }, cookie);
+  expect(copiaSemTurma.json().grants).toEqual([]);
+  expect(copiaSemTurma.json().omitted[0].reason).toMatch(/turma própria/);
+  expect((await post(`editions/${atual.id}/access/${modelo.id}/activation`, { active: false }, cookie)).statusCode).toBe(200);
+  const origemInativa = await post(`editions/${atual.id}/access/copy-preview`, {
+    sourceVolunteerId: modelo.id, targetVolunteerId: alvo.id,
+  }, cookie);
+  expect(origemInativa.statusCode).toBe(200);
+  expect(origemInativa.json().grants).toEqual([]);
+  expect(origemInativa.json().omitted[0].reason).toMatch(/ainda não tem acesso/);
+});

@@ -8,9 +8,9 @@ import { createPortal } from "react-dom";
 import {
   ChevronDown,
   ChevronRight,
+  LogOut,
   PanelLeftClose,
   PanelLeftOpen,
-  Settings,
   Tent,
   X,
 } from "lucide-react";
@@ -27,6 +27,7 @@ type PropriedadesBarraLateral = {
   aoAlternarRecolhimento: () => void;
   aoFecharMenu: () => void;
   aoEscolherModulo: (modulo: IdModulo) => void;
+  aoSair: () => void;
 };
 
 type Dica = { rotulo: string; topo: number; esquerda: number };
@@ -43,6 +44,7 @@ export function BarraLateral({
   aoAlternarRecolhimento,
   aoFecharMenu,
   aoEscolherModulo,
+  aoSair,
 }: PropriedadesBarraLateral) {
   const rotulosOcultos = recolhida && !menuAberto;
   const inicial = nome.trim().charAt(0).toLocaleUpperCase("pt-BR");
@@ -295,6 +297,7 @@ export function BarraLateral({
             aria-hidden={rotulosOcultos ? undefined : true}
             onMouseEnter={(evento) => mostrarDica(evento, nome)}
             onMouseLeave={() => setDica(null)}
+            hidden={rotulosOcultos}
           >
             {inicial}
           </span>
@@ -311,23 +314,20 @@ export function BarraLateral({
               {nome}
             </strong>
           </div>
-          <span
+          <button
+            type="button"
             className={cn(
-              "absolute top-1/2 right-2 grid size-8 -translate-y-1/2 cursor-default place-items-center text-[#93a6bb]",
-              rotulosOcultos
-                ? "pointer-events-none invisible opacity-0"
-                : "opacity-100",
+              "absolute top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-xl text-[#93a6bb] hover:bg-[#f6f9fc] hover:text-[#245c91] focus-visible:shadow-[inset_0_0_0_2px_#287bcd] focus-visible:outline-none",
+              rotulosOcultos ? "left-1/2 -translate-x-1/2" : "right-2",
             )}
-            title={rotulosOcultos ? undefined : "Configurações em breve"}
-            aria-hidden={rotulosOcultos || undefined}
-            onMouseEnter={(evento) =>
-              mostrarDica(evento, "Configurações em breve")
-            }
+            aria-label="Sair"
+            title="Sair"
+            onClick={aoSair}
+            onMouseEnter={(evento) => mostrarDica(evento, "Sair")}
             onMouseLeave={() => setDica(null)}
           >
-            <Settings size={16} aria-hidden="true" />
-            <span className="sr-only">Configurações em breve</span>
-          </span>
+            <LogOut size={16} aria-hidden="true" />
+          </button>
         </div>
       </div>
       {dica

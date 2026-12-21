@@ -1,15 +1,7 @@
 import { expect, test } from "vitest";
-import { filtrarPorSituacao, rotuloCoordenacao, rotuloMembros, rotuloOcupacao, rotuloVoluntarios, textoVazioEquipes, textoVazioTurmas } from "./organizacao.apresentacao";
+import { rotuloCoordenacao, rotuloMembros, rotuloOcupacao, rotuloVoluntarios, textoVazioEquipes, textoVazioTurmas } from "./organizacao.apresentacao";
 
-const itens = [
-  { id: "a", active: true },
-  { id: "b", active: false },
-];
-
-test("o filtro separa registros ativos e inativos", () => {
-  expect(filtrarPorSituacao(itens, "ativas").map((item) => item.id)).toEqual(["a"]);
-  expect(filtrarPorSituacao(itens, "inativas").map((item) => item.id)).toEqual(["b"]);
-  expect(filtrarPorSituacao(itens, "todas")).toHaveLength(2);
+test("os rótulos da organização descrevem ocupação, membros e vazios", () => {
   expect(rotuloMembros(0)).toBe("Nenhum membro ativo");
   expect(rotuloMembros(1)).toBe("1 membro ativo");
   expect(rotuloMembros(3)).toBe("3 membros ativos");
@@ -19,7 +11,6 @@ test("o filtro separa registros ativos e inativos", () => {
   expect(rotuloVoluntarios(3)).toBe("3 voluntários");
   expect(rotuloCoordenacao(null)).toBe("Sem coordenador");
   expect(rotuloCoordenacao("Ana Lima")).toBe("Ana Lima");
-  expect(textoVazioTurmas(0, "ativas")).toMatch(/ainda não tem turmas/);
-  expect(textoVazioTurmas(2, "inativas")).toBe("Nenhuma turma inativa.");
-  expect(textoVazioEquipes(0, "todas")).toMatch(/ainda não tem equipes/);
+  expect(textoVazioTurmas(0)).toMatch(/ainda não tem turmas/);
+  expect(textoVazioEquipes(0)).toMatch(/ainda não tem equipes/);
 });

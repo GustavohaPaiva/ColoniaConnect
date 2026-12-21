@@ -9,6 +9,9 @@ import {
   planActivation,
   planDistribution,
   planParticipationChange,
+  planRosterSave,
+  rosterRevision,
+  rosterSaveSchema,
   type ParticipationRecord,
   type PlanoDistribuicao,
 } from "@colonia/shared";
@@ -19,9 +22,15 @@ import { HttpError, readInput } from "./http.js";
 
 type Access = ReturnType<typeof createAccess>;
 type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
+type DbLike = PrismaClient | Tx;
 
 const editionParams = z.object({ editionId: z.uuid() });
 const participationParams = z.object({ editionId: z.uuid(), participationId: z.uuid() });
+const rosterParams = z.object({
+  editionId: z.uuid(),
+  kind: z.enum(["classroom", "team"]),
+  destinationId: z.uuid(),
+});
 
 function paraRegistro(row: {
   id: string;
@@ -46,11 +55,13 @@ function paraRegistro(row: {
 }
 
 async function travar(tx: Tx, editionId: string) {
-  await tx.$queryRaw`SELECT id FROM colonia.editions WHERE id = ${editionId}::uuid FOR UPDATE`;
+  const edicao = await tx.$queryRaw<Array<{ status: string }>>`
+    SELECT status::text AS status FROM colonia.editions WHERE id = ${editionId}::uuid FOR UPDATE`;
+  if (edicao[0]?.status === "CLOSED") throw new HttpError(409, "Esta edição está encerrada e não pode ser alterada.");
   await tx.$queryRaw`SELECT id FROM colonia.participations WHERE edition_id = ${editionId}::uuid FOR UPDATE`;
 }
 
-async function carregar(tx: Tx, editionId: string, volunteerIds: readonly string[]) {
+async function carregar(tx: DbLike, editionId: string, volunteerIds: readonly string[]) {
   const [classrooms, teams, participations, volunteers] = await Promise.all([
     tx.classroom.findMany({ where: { editionId }, select: { id: true, name: true, active: true } }),
     tx.team.findMany({ where: { editionId }, select: { id: true, name: true, active: true } }),
@@ -117,6 +128,81 @@ export function registerDistribution(app: FastifyInstance, db: PrismaClient, acc
       classrooms,
       teams,
     });
+  });
+
+  app.get("/api/v1/editions/:editionId/destinations/:kind/:destinationId/roster", async (request, reply) => {
+    const params = readInput(rosterParams, request.params);
+    const scope = await access.requireEditionCatalog(request, reply, params.editionId, ["editions:read", "access:manage"], false);
+    if (!scope) return;
+    const contexto = await carregar(db, params.editionId, []);
+    const destino = contexto.destinations.find((item) => item.kind === params.kind && item.id === params.destinationId);
+    if (!destino) throw new HttpError(404, "Destino não encontrado nesta edição.");
+    if (destino.finance) throw new HttpError(409, "Financeiro é um módulo do sistema e não recebe participação de equipe.");
+    const destination = { kind: params.kind, id: params.destinationId };
+    const atuais = contexto.participations.filter((row) => row.active && (
+      params.kind === "classroom" ? row.classroomId === params.destinationId : row.teamId === params.destinationId
+    ));
+    const coordenador = atuais.find((row) => row.participationFunction === "COORDINATOR") ?? null;
+    return {
+      kind: destino.kind,
+      id: destino.id,
+      name: destino.name,
+      coordinator: coordenador
+        ? {
+            volunteerId: coordenador.volunteerId,
+            fullName: coordenador.volunteerName,
+            participationId: coordenador.id,
+          }
+        : null,
+      members: atuais.map((row) => ({
+        volunteerId: row.volunteerId,
+        fullName: row.volunteerName,
+        participationFunction: row.participationFunction,
+        participationId: row.id,
+      })),
+      revision: rosterRevision(contexto.participations, destination, params.editionId),
+    };
+  });
+
+  app.put("/api/v1/editions/:editionId/destinations/:kind/:destinationId/roster", async (request, reply) => {
+    const params = readInput(rosterParams, request.params);
+    const scope = await access.requireEditionCatalog(request, reply, params.editionId, "editions:edit", true);
+    if (!scope) return;
+    const input = readInput(rosterSaveSchema, request.body);
+    const resultado = await db.$transaction(async (tx) => {
+      await travar(tx, params.editionId);
+      const contexto = await carregar(tx, params.editionId, input.members.map((item) => item.volunteerId));
+      const writes = exigir(planRosterSave({
+        editionId: params.editionId,
+        destination: { kind: params.kind, id: params.destinationId },
+        members: input.members,
+        replacement: input.replacement,
+        expectedRevision: input.expectedRevision,
+      }, contexto));
+      const ids = await aplicarEscritas(tx, params.editionId, writes);
+      if (writes.length) {
+        await tx.auditLog.create({
+          data: {
+            actorId: scope.actor.userId,
+            editionId: params.editionId,
+            action: "participation.roster.saved",
+            targetId: params.destinationId,
+            details: {
+              destination: { kind: params.kind, id: params.destinationId },
+              members: input.members,
+              replacement: input.replacement ?? null,
+              participationIds: ids,
+            },
+          },
+        });
+      }
+      return { participationIds: ids, revision: rosterRevision(
+        (await carregar(tx, params.editionId, [])).participations,
+        { kind: params.kind, id: params.destinationId },
+        params.editionId,
+      ) };
+    });
+    return resultado;
   });
 
   app.post("/api/v1/editions/:editionId/distribution", async (request, reply) => {

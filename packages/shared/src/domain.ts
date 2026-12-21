@@ -326,6 +326,42 @@ export function isWeekendDate(value: string) {
   return weekday === 0 || weekday === 6;
 }
 
+export type EditionDayKind = "preparatory" | "operational";
+
+/** Segunda a sexta: preparação. Sábado e domingo: operação. A data civil ISO não depende do fuso. */
+export function editionDayKind(value: string): EditionDayKind | null {
+  const parsed = parseIsoDate(value);
+  if (!parsed) return null;
+  return isWeekendDate(parsed) ? "operational" : "preparatory";
+}
+
+export function isPreparatoryDate(value: string) {
+  return editionDayKind(value) === "preparatory";
+}
+
+export function isOperationalDate(value: string) {
+  return editionDayKind(value) === "operational";
+}
+
+export function operationalEditionDays(days: readonly string[]) {
+  return sortedUniqueDates(days).filter(isOperationalDate);
+}
+
+export function preparatoryEditionDays(days: readonly string[]) {
+  return sortedUniqueDates(days).filter(isPreparatoryDate);
+}
+
+export function selectOperationalEditionDay(days: readonly string[], today = todayInSaoPaulo()) {
+  return selectOperationalDay(operationalEditionDays(days), today);
+}
+
+/** Dia dos módulos operacionais. Um dia preparatório do painel não entra nessa lista. */
+export function operationalDayForModules(days: readonly string[], current: string, today = todayInSaoPaulo()) {
+  const operational = operationalEditionDays(days);
+  if (operational.includes(current)) return current;
+  return selectOperationalDay(operational, today);
+}
+
 export function dateYear(value: string) {
   const parsed = parseIsoDate(value);
   if (!parsed) return null;

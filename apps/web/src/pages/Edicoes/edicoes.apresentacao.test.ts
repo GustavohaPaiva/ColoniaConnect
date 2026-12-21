@@ -2,9 +2,9 @@ import { expect, test } from "vitest";
 import { anosSelecionaveis, celulasDoMesNoAno, diasRegistrados, podeConfirmarEncerramento, podeSelecionarDia, rotuloDataCompleta, rotuloDataCurta } from "./edicoes.apresentacao";
 import { enderecoEdicao, identificadorValido, lerEnderecoEdicao } from "./edicoes.endereco";
 
-test("calendar cells stay in the edition year and block weekdays", () => {
+test("calendar cells stay in the edition year and allow every weekday", () => {
   expect(podeSelecionarDia("2027-01-09", 2027)).toBe(true);
-  expect(podeSelecionarDia("2027-01-11", 2027)).toBe(false);
+  expect(podeSelecionarDia("2027-01-11", 2027)).toBe(true);
   expect(podeSelecionarDia("2026-01-10", 2027)).toBe(false);
   const janeiro = celulasDoMesNoAno(2027, 0);
   expect(janeiro.some((celula) => celula.iso === "2027-01-09" && celula.noMes)).toBe(true);

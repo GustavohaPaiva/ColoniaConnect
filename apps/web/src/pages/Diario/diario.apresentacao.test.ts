@@ -44,6 +44,8 @@ test("novos relatos seguem o dia oficial e a edição encerrada permanece soment
   const dias = ["2027-01-09", "2027-01-10"];
   expect(podeCriarRelato(legacyGrants("COORDINATION"), false, dias, "2027-01-09")).toBe(true);
   expect(podeCriarRelato(legacyGrants("CLASS_COORDINATOR"), false, dias, "2027-01-11")).toBe(false);
+  expect(podeCriarRelato(legacyGrants("COORDINATION"), false, ["2027-01-12", "2027-01-16"], "2027-01-12")).toBe(false);
+  expect(podeCriarRelato(legacyGrants("COORDINATION"), false, ["2027-01-12", "2027-01-16"], "2027-01-16")).toBe(true);
   expect(podeCriarRelato(legacyGrants("COORDINATION"), true, dias, "2027-01-09")).toBe(false);
   expect(podeCriarRelato(legacyGrants("COORDINATION"), false, [], "2027-01-09")).toBe(false);
 });

@@ -36,9 +36,23 @@ export type EquipeOrganizacao = {
   roster: MembroOrganizacao[];
 };
 
+export type TurmaInativa = {
+  id: string;
+  name: string;
+  minAge: number | null;
+  maxAge: number | null;
+};
+
+export type EquipeInativa = {
+  id: string;
+  name: string;
+};
+
 export type Organizacao = {
   classrooms: TurmaOrganizacao[];
   teams: EquipeOrganizacao[];
+  inactiveClassrooms: TurmaInativa[];
+  inactiveTeams: EquipeInativa[];
 };
 
 export type CorpoTurma = {

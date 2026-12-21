@@ -17,10 +17,10 @@ export function SeletorDiaChamada({ diasOficiais, dia, aoMudar }: {
         </Campo>
       ) : null}
       {diasOficiais.length === 0 ? (
-        <p className="text-sm text-[#5d738c]">Não há dias oficiais de funcionamento cadastrados. A consulta continua disponível e nenhum registro novo é gravado.</p>
+        <p className="text-sm text-[#5d738c]">Não há sábados ou domingos cadastrados para a operação. A consulta continua disponível e nenhum registro novo é gravado.</p>
       ) : null}
       {diasOficiais.length > 0 && !oficial ? (
-        <p className="text-sm text-[#5d738c]">Este dia não é um dia oficial de funcionamento. A consulta permanece disponível e os registros existentes não são alterados.</p>
+        <p className="text-sm text-[#5d738c]">Este dia não é um sábado ou domingo de operação. A consulta permanece disponível e os registros existentes não são alterados.</p>
       ) : null}
     </div>
   );

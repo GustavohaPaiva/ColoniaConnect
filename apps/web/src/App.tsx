@@ -35,6 +35,12 @@ function diaOperacional(edicao: ViewerEdition) {
   return defaultOperationalDay(edicao.startDate, edicao.endDate);
 }
 
+function alinharDiaOperacional(edicao: ViewerEdition, diaAtual: string, diasAnteriores: readonly string[]) {
+  if (edicao.operatingDays.includes(diaAtual)) return diaAtual;
+  if (!diaAtual || diasAnteriores.includes(diaAtual)) return diaOperacional(edicao);
+  return diaAtual;
+}
+
 function contextoDoEndereco(caminho: string, consulta: string): ContextoEndereco {
   const ficha = lerEnderecoFicha(caminho, consulta);
   if (ficha.criancaId) return { modulo: "children", edicaoId: ficha.edicaoId, profundo: true };
@@ -153,7 +159,15 @@ export function App() {
     setUsuarioAtual(valor);
     if (!valor || valor.mustChangePassword) return valor;
     const tinha = edicaoIdRef.current;
-    if (!tinha || valor.editions.some((item) => item.id === tinha)) return valor;
+    if (tinha && valor.editions.some((item) => item.id === tinha)) {
+      const atual = valor.editions.find((item) => item.id === tinha);
+      if (atual) {
+        setDia((atualDia) => alinharDiaOperacional(atual, atualDia, diasAnterioresRef.current));
+        diasAnterioresRef.current = atual.operatingDays;
+      }
+      return valor;
+    }
+    if (!tinha) return valor;
     if (valor.editions[0]) escolherEdicao(valor.editions[0].id, valor, "home");
     else {
       setEdicaoId("");
@@ -213,8 +227,10 @@ export function App() {
   const modulos = edicao ? modulosDaEdicao(edicao) : usuarioAtual?.generalCoordination ? ["editControl" as IdModulo] : [];
   const moduloRef = useRef(modulo);
   const edicaoIdRef = useRef(edicaoId);
+  const diasAnterioresRef = useRef<string[]>([]);
   moduloRef.current = modulo;
   edicaoIdRef.current = edicaoId;
+  if (edicao) diasAnterioresRef.current = edicao.operatingDays;
 
   useEffect(() => {
     const atualizar = () => {
@@ -235,6 +251,8 @@ export function App() {
         }
         const atual = valor.editions.find((item) => item.id === tinha) ?? valor.editions[0];
         if (!atual || moduloRef.current === "password") return;
+        setDia((atualDia) => alinharDiaOperacional(atual, atualDia, diasAnterioresRef.current));
+        diasAnterioresRef.current = atual.operatingDays;
         if (!modulosDaEdicao(atual).includes(moduloRef.current)) {
           window.history.replaceState({ modulo: "home" }, "", caminhoPublicado("/"));
           setModulo("home");
@@ -297,9 +315,10 @@ export function App() {
     aoAlternarNotas={() => setExibirNotas(!exibirNotas)}
     aoMarcarNota={(id) => { requisitar(`/notifications/${id}/read`, { method: "POST", body: {} }).then(() => setNotas(notas.map((item) => item.id === id ? { ...item, readAt: new Date().toISOString() } : item))); }}
     aoEscolherEdicao={escolherEdicao}
+    aoSair={() => { void sair(); }}
   >
     {aviso ? <Aviso>{aviso}</Aviso> : null}
-    {edicao ? <Pagina edicao={edicao} dia={dia} definirDia={setDia} edicoes={usuarioAtual.editions} aoEscolherEdicao={escolherEdicao} aoAtualizarSessao={atualizarUsuario} aoAvisar={setAviso} /> : modulo === "editControl" && usuarioAtual.generalCoordination ? (
+    {edicao ? <Pagina edicao={edicao} dia={dia} definirDia={setDia} edicoes={usuarioAtual.editions} aoEscolherEdicao={escolherEdicao} aoAtualizarSessao={atualizarUsuario} aoAvisar={setAviso} coordenacaoGeral={usuarioAtual.generalCoordination} /> : modulo === "editControl" && usuarioAtual.generalCoordination ? (
       <Edicoes edicao={null} edicoes={usuarioAtual.editions} coordenacaoGeral dia={dia} definirDia={setDia} aoEscolherEdicao={escolherEdicao} aoAtualizarSessao={atualizarUsuario} aoAvisar={setAviso} />
     ) : (
       <SemEdicoes coordenacao={usuarioAtual.generalCoordination} aoAdministrar={() => escolherModulo("editControl")} />

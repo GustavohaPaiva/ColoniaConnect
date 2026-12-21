@@ -57,6 +57,7 @@ export function databaseConstraintMessage(error: unknown) {
     return "Esta pessoa já tem participação neste destino.";
   }
   if (texto.includes("participations_one_destination_check")) return "A participação precisa de uma turma ou de uma equipe.";
+  if (texto.includes("Registros históricos de voluntário não podem ser excluídos.")) return "Registros históricos de voluntário não podem ser excluídos.";
   return null;
 }
 

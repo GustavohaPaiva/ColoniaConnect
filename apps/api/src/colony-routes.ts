@@ -2,15 +2,16 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
   ageOn, buildEditionDraft, closeEditionSchema, dateYear, defaultOperationalDay,
-  eachDate, editionCreateSchema, isWeekendDate, isoDate, isoDateSchema, kitchenView, marksSchema,
-  menuSchema, operatingDaysSchema, reopenSchema, sortedUniqueDates, todayInSaoPaulo, visitorSchema,
+  eachDate, editionCreateSchema, isoDate, isoDateSchema, kitchenView, marksSchema,
+  isOperationalDate, menuSchema, operatingDaysSchema, reopenSchema, sortedUniqueDates, todayInSaoPaulo, visitorSchema,
 } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import type { createAccess, Scope } from "./access.js";
-import { allows, allowsClassroom, classroomsOf } from "./alcance.js";
+import { allows, allowsClassroom, classroomClause, classroomsOf } from "./alcance.js";
 import { destinoVisivel, podeRegistrarPessoa, resumirPresenca, rosterDaEdicao } from "./atuacao.js";
 import { edicoesComPermissao, prepararCoordenacaoDaNovaEdicao } from "./concessoes.js";
 import { resolveEnrollment } from "./enrollment-flow.js";
+import { assertOperationalEditionDay } from "./dias-edicao.js";
 import { HttpError, readInput } from "./http.js";
 
 type Access = ReturnType<typeof createAccess>;
@@ -20,6 +21,52 @@ const callParams = z.object({ editionId: z.uuid(), classroomId: z.uuid() });
 async function operatingDaySet(db: PrismaClient, editionId: string) {
   const rows = await db.editionOperatingDay.findMany({ where: { editionId }, select: { date: true }, orderBy: { date: "asc" } });
   return rows.map((row) => isoDate(row.date));
+}
+
+function juntarRotulos(partes: string[]) {
+  if (partes.length <= 1) return partes[0] ?? "";
+  return `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}`;
+}
+
+function rotuloDiaBrasileiro(iso: string) {
+  return iso.split("-").reverse().join("/");
+}
+
+async function historicoDosDias(db: PrismaClient, editionId: string, removed: string[]) {
+  const dates = removed.map((date) => new Date(`${date}T00:00:00.000Z`));
+  const [atividades, apresentacoes, chamadas, diarios, cardapios, presencas, presencasEquipe, visitantes] = await Promise.all([
+    db.activity.findMany({ where: { editionId, date: { in: dates } }, select: { date: true }, distinct: ["date"] }),
+    db.presentationAssignment.findMany({ where: { editionId, date: { in: dates } }, select: { date: true }, distinct: ["date"] }),
+    db.attendanceCall.findMany({ where: { editionId, date: { in: dates } }, select: { date: true }, distinct: ["date"] }),
+    db.classroomDiaryEntry.findMany({ where: { editionId, date: { in: dates } }, select: { date: true }, distinct: ["date"] }),
+    db.dailyMenu.findMany({ where: { editionId, date: { in: dates } }, select: { date: true } }),
+    db.attendance.findMany({ where: { date: { in: dates }, enrollment: { editionId } }, select: { date: true }, distinct: ["date"] }),
+    db.staffAttendance.findMany({ where: { editionId, date: { in: dates } }, select: { date: true }, distinct: ["date"] }),
+    db.visitorDay.findMany({ where: { editionId, date: { in: dates } }, select: { date: true } }),
+  ]);
+  const porDia = new Map<string, Set<string>>();
+  const marcar = (rows: Array<{ date: Date }>, tipo: string) => {
+    for (const row of rows) {
+      const iso = isoDate(row.date);
+      const atual = porDia.get(iso) ?? new Set<string>();
+      atual.add(tipo);
+      porDia.set(iso, atual);
+    }
+  };
+  marcar(atividades, "atividades");
+  marcar(apresentacoes, "apresentações");
+  marcar(chamadas, "chamadas");
+  marcar(diarios, "diários");
+  marcar(cardapios, "cardápios");
+  marcar([...presencas, ...presencasEquipe, ...visitantes], "registros de presença");
+  return porDia;
+}
+
+function mensagemDiasComHistorico(porDia: Map<string, Set<string>>) {
+  const partes = [...porDia.entries()]
+    .sort(([esquerda], [direita]) => esquerda.localeCompare(direita))
+    .map(([dia, tipos]) => `${rotuloDiaBrasileiro(dia)} (${juntarRotulos([...tipos])})`);
+  return `Não é possível remover dias com histórico: ${partes.join("; ")}.`;
 }
 
 function dateWithin(edition: Scope["edition"], date: string, operatingDays?: readonly string[]) {
@@ -36,9 +83,7 @@ function dateWithin(edition: Scope["edition"], date: string, operatingDays?: rea
 async function assertRecordableCallDate(db: PrismaClient, edition: Scope["edition"], date: string) {
   const bounded = dateWithin(edition, date);
   const operatingDays = await operatingDaySet(db, edition.id);
-  if (operatingDays.length === 0) throw new HttpError(400, "Cadastre os dias oficiais de funcionamento antes de registrar a chamada.");
-  if (!operatingDays.includes(bounded)) throw new HttpError(400, "A data precisa ser um dos dias de funcionamento da edição.");
-  return bounded;
+  return assertOperationalEditionDay(bounded, operatingDays, "Cadastre os dias oficiais de funcionamento antes de registrar a chamada.");
 }
 
 const vinculosDaEdicao = [
@@ -61,6 +106,9 @@ const vinculosDaEdicao = [
   ["notifications", "notificação", "notificações"],
   ["auditLogs", "registro de auditoria", "registros de auditoria"],
   ["diaryEntries", "relato de diário", "relatos de diário"],
+  ["participations", "participação", "participações"],
+  ["permissions", "permissão", "permissões"],
+  ["volunteerNotes", "registro de voluntário", "registros de voluntário"],
 ] as const;
 
 function textoVinculos(partes: string[]) {
@@ -199,6 +247,7 @@ export function registerColony(
             activities: true, presentationAssignments: true, conflicts: true, tasks: true, operatingDays: true, staffAttendance: true,
             visitors: true, menus: true, ledger: true, purchases: true, sponsors: true,
             notifications: true, auditLogs: true, diaryEntries: true,
+            participations: true, permissions: true, volunteerNotes: true,
           },
         },
       },
@@ -207,7 +256,10 @@ export function registerColony(
     const staffChanges = await db.staffAttendanceChange.count({ where: { editionId } });
     const motivo = motivoParaManterEdicao(edition.status, edition._count, staffChanges);
     if (motivo) throw new HttpError(409, motivo);
-    await db.edition.delete({ where: { id: editionId } });
+    await db.$transaction(async (tx) => {
+      await tx.editionAccess.deleteMany({ where: { editionId } });
+      await tx.edition.delete({ where: { id: editionId } });
+    });
     return reply.code(204).send();
   });
 
@@ -259,31 +311,12 @@ export function registerColony(
       if (dateYear(date) !== scope.edition.year) {
         throw new HttpError(400, `As datas precisam pertencer ao ano ${scope.edition.year}.`);
       }
-      if (!isWeekendDate(date)) {
-        throw new HttpError(400, "Somente sábados e domingos podem ser dias de funcionamento.");
-      }
     }
     const current = await operatingDaySet(db, editionId);
     const removed = current.filter((date) => !dates.includes(date));
     if (removed.length) {
-      const busy = await db.activity.findMany({
-        where: { editionId, date: { in: removed.map((date) => new Date(`${date}T00:00:00.000Z`)) } },
-        select: { date: true },
-        distinct: ["date"],
-      });
-      if (busy.length) {
-        const labels = busy.map((row) => isoDate(row.date).split("-").reverse().join("/")).join(", ");
-        throw new HttpError(409, `Não é possível remover dias com atividades cadastradas (${labels}).`);
-      }
-      const attributed = await db.presentationAssignment.findMany({
-        where: { editionId, date: { in: removed.map((date) => new Date(`${date}T00:00:00.000Z`)) } },
-        select: { date: true },
-        distinct: ["date"],
-      });
-      if (attributed.length) {
-        const labels = attributed.map((row) => isoDate(row.date).split("-").reverse().join("/")).join(", ");
-        throw new HttpError(409, `Não é possível remover dias com responsáveis de apresentação cadastrados (${labels}).`);
-      }
+      const historico = await historicoDosDias(db, editionId, removed);
+      if (historico.size) throw new HttpError(409, mensagemDiasComHistorico(historico));
     }
     const periodStart = dates[0] ?? `${scope.edition.year}-01-01`;
     const periodEnd = dates[dates.length - 1] ?? `${scope.edition.year}-12-31`;
@@ -561,6 +594,8 @@ export function registerColony(
     const scope = await access.requireEdition(request, reply, editionId, "kitchen:read", false);
     if (!scope) return;
     const date = dateWithin(scope.edition, readInput(z.object({ date: isoDateSchema }).strict(), request.query).date);
+    const operatingDays = await operatingDaySet(db, editionId);
+    assertOperationalEditionDay(date, operatingDays, "Cadastre os dias oficiais de funcionamento antes de consultar a cozinha.");
     const day = new Date(`${date}T00:00:00.000Z`);
     const [calls, roster, marks, visitors, menu] = await Promise.all([
       callState(db, editionId, date),
@@ -610,6 +645,8 @@ export function registerColony(
     if (!scope) return;
     const body = readInput(menuSchema.extend({ date: isoDateSchema }), request.body);
     const date = dateWithin(scope.edition, body.date);
+    const operatingDays = await operatingDaySet(db, editionId);
+    assertOperationalEditionDay(date, operatingDays, "Cadastre os dias oficiais de funcionamento antes de registrar o cardápio.");
     await db.dailyMenu.upsert({
       where: { editionId_date: { editionId, date: new Date(`${date}T00:00:00.000Z`) } },
       create: { editionId, date: new Date(`${date}T00:00:00.000Z`), breakfast: body.breakfast, lunch: body.lunch, afternoonSnack: body.afternoonSnack, updatedById: scope.actor.userId },
@@ -681,13 +718,20 @@ async function closeWarnings(db: PrismaClient, scope: Scope, hoje = new Date()) 
   const warnings: string[] = [];
   const [tasks, occurrences] = await Promise.all([
     db.task.count({ where: { editionId: scope.edition.id, status: { in: ["PENDING_APPROVAL", "READY"] } } }),
-    db.occurrence.count({ where: { status: "OPEN", enrollment: { editionId: scope.edition.id } } }),
+    allows(scope, "occurrences:read")
+      ? db.occurrence.count({
+        where: {
+          status: "OPEN",
+          enrollment: { editionId: scope.edition.id, ...classroomClause(scope, "occurrences:read", "classroomId") },
+        },
+      })
+      : Promise.resolve(0),
   ]);
   if (tasks) warnings.push(`${tasks} tarefa(s) ainda não concluída(s) ou cancelada(s).`);
   if (occurrences) warnings.push(`${occurrences} ocorrência(s) em aberto.`);
   const today = todayInSaoPaulo(hoje);
   const operating = await operatingDaySet(db, scope.edition.id);
-  const days = operating.length > 0 ? operating : eachDate(isoDate(scope.edition.startDate), isoDate(scope.edition.endDate));
+  const days = (operating.length > 0 ? operating : eachDate(isoDate(scope.edition.startDate), isoDate(scope.edition.endDate))).filter(isOperationalDate);
   for (const date of days) {
     if (date > today) continue;
     const calls = await callState(db, scope.edition.id, date);

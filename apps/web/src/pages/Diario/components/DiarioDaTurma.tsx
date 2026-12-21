@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ViewerEdition } from "@colonia/shared";
+import { operationalDayForModules, operationalEditionDays, type ViewerEdition } from "@colonia/shared";
 import { NotebookPen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EstadoConsulta } from "@/components/ui/EstadoConsulta";
@@ -48,32 +48,34 @@ function ConteudoDiario({
   const [aberto, setAberto] = useState<string | null>(null);
   const [retomar, setRetomar] = useState<string | null>(null);
   const [formularioAberto, setFormularioAberto] = useState(false);
+  const diasOperacionais = operationalEditionDays(edicao.operatingDays);
+  const diaOperacional = operationalDayForModules(edicao.operatingDays, dia);
   const consulta = useRecurso(async () => {
-    if (!dia) return { date: "", entries: [], turmaId };
-    const lista = await listarDiario(edicao.id, turmaId, dia);
+    if (!diaOperacional) return { date: "", entries: [], turmaId };
+    const lista = await listarDiario(edicao.id, turmaId, diaOperacional);
     return { ...lista, turmaId };
-  }, [edicao.id, turmaId, dia]);
+  }, [edicao.id, turmaId, diaOperacional]);
   const podeCriar = podeCriarRelato(
     edicao.permissions,
     edicao.readOnly,
     edicao.operatingDays,
-    dia,
+    diaOperacional,
   );
   const pacote =
-    consulta.dados?.turmaId === turmaId && consulta.dados.date === dia
+    consulta.dados?.turmaId === turmaId && consulta.dados.date === diaOperacional
       ? consulta.dados
       : null;
-  const relatos = pacote ? relatosDoDia(pacote.entries, dia) : [];
-  const aguardandoDia = Boolean(dia) && !consulta.erro && !pacote;
+  const relatos = pacote ? relatosDoDia(pacote.entries, diaOperacional) : [];
+  const aguardandoDia = Boolean(diaOperacional) && !consulta.erro && !pacote;
 
   useEffect(() => {
     setAberto(null);
     setRetomar(null);
     setFormularioAberto(false);
-  }, [dia, turmaId]);
+  }, [diaOperacional, turmaId]);
 
   async function publicar(valor: RascunhoRelato) {
-    await criarRelato(edicao.id, turmaId, dia, valor);
+    await criarRelato(edicao.id, turmaId, diaOperacional, valor);
     setFormularioAberto(false);
     consulta.recarregar();
   }
@@ -95,9 +97,9 @@ function ConteudoDiario({
             >
               Diário da Turma
             </h2>
-            {dia ? (
+            {diaOperacional ? (
               <p className="text-sm text-[#5d738c]">
-                Relatos de {diaDoRelato(dia)}
+                Relatos de {diaDoRelato(diaOperacional)}
               </p>
             ) : null}
           </div>
@@ -115,25 +117,25 @@ function ConteudoDiario({
           </Button>
         ) : null}
       </div>
-      {edicao.operatingDays.length === 0 ? (
+      {diasOperacionais.length === 0 ? (
         <p className="text-sm text-[#5d738c] mt-4">
-          Não há dias oficiais de funcionamento cadastrados. A consulta continua
+          Não há sábados ou domingos cadastrados para o diário. A consulta continua
           disponível e nenhum relato novo é gravado.
         </p>
       ) : null}
-      {edicao.operatingDays.length > 0 &&
-      dia &&
-      !edicao.operatingDays.includes(dia) ? (
+      {diasOperacionais.length > 0 &&
+      diaOperacional &&
+      !diasOperacionais.includes(diaOperacional) ? (
         <p className="text-sm text-[#5d738c] mt-4">
-          Este dia não é um dia oficial de funcionamento. Os relatos já gravados
+          Este dia não é um sábado ou domingo de operação. Os relatos já gravados
           continuam visíveis e nenhum relato novo é incluído.
         </p>
       ) : null}
       {formularioAberto && podeCriar ? (
         <FormularioRelato
-          key={dia}
+          key={diaOperacional}
           inicial={rascunhoInicial}
-          dia={dia}
+          dia={diaOperacional}
           rotuloEnvio="Salvar relato"
           aoEnviar={publicar}
           aoCancelar={() => setFormularioAberto(false)}
@@ -179,7 +181,7 @@ function ConteudoDiario({
             ))}
           </ul>
         ) : null}
-        {!consulta.erro && dia && !relatos.length ? (
+        {!consulta.erro && diaOperacional && !relatos.length ? (
           <Vazio>Nenhum relato neste dia.</Vazio>
         ) : null}
       </EstadoConsulta>

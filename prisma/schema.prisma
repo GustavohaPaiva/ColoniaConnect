@@ -163,6 +163,20 @@ enum DiaryRevisionAction {
   @@schema("colonia")
 }
 
+enum VolunteerNoteKind {
+  OBSERVATION
+  OCCURRENCE
+
+  @@schema("colonia")
+}
+
+enum VolunteerNoteRevisionAction {
+  CREATED
+  EDITED
+
+  @@schema("colonia")
+}
+
 enum PermissionScopeKind {
   OWN
   CLASSROOMS
@@ -190,6 +204,7 @@ model Edition {
   auditLogs          AuditLog[]
   calls              AttendanceCall[]
   staffAttendance    StaffAttendance[]
+  staffAttendanceChanges StaffAttendanceChange[]
   visitors           VisitorDay[]
   menus              DailyMenu[]
   activities         Activity[]
@@ -205,6 +220,7 @@ model Edition {
   permissions        EditionPermission[]
   participations     Participation[]
   editionAccess      EditionAccess[]
+  volunteerNotes     VolunteerNote[]
   closedBy           User?               @relation("EditionCloser", fields: [closedById], references: [id], onDelete: Restrict)
 
   @@unique([year, name])
@@ -241,7 +257,9 @@ model Volunteer {
   participations        Participation[]
   editionAccess         EditionAccess[]
   staffAttendance       StaffAttendance[]
+  staffChanges          StaffAttendanceChange[]
   assignedTasks         Task[]              @relation("TaskAssignee")
+  notes                 VolunteerNote[]
 
   @@index([birthDate])
   @@map("volunteers")
@@ -289,6 +307,8 @@ model User {
   diaryWithdrawals    ClassroomDiaryEntry[]    @relation("DiaryWithdrawer")
   diaryRevisions      ClassroomDiaryRevision[]
   permissionsUpdated  EditionPermission[]      @relation("PermissionEditor")
+  volunteerNotes      VolunteerNote[]          @relation("VolunteerNoteAuthor")
+  volunteerNoteRevisions VolunteerNoteRevision[]
 
   @@map("users")
   @@schema("colonia")
@@ -583,6 +603,8 @@ model StaffAttendanceChange {
   status      AttendanceStatus
   actorId     String           @map("actor_id") @db.Uuid
   createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  edition     Edition          @relation(fields: [editionId], references: [id], onDelete: Restrict)
+  volunteer   Volunteer        @relation(fields: [volunteerId], references: [id], onDelete: Restrict)
   actor       User             @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
   @@index([editionId, volunteerId, date, createdAt])
@@ -1035,5 +1057,46 @@ model EditionPermissionTeam {
   @@id([permissionId, teamId])
   @@index([teamId])
   @@map("edition_permission_teams")
+  @@schema("colonia")
+}
+
+/// Anotação da ficha do voluntário. Observação e ocorrência formal compartilham a tabela e permanecem separadas na leitura.
+model VolunteerNote {
+  id          String                       @id @default(uuid()) @db.Uuid
+  volunteerId String                       @map("volunteer_id") @db.Uuid
+  editionId   String                       @map("edition_id") @db.Uuid
+  kind        VolunteerNoteKind
+  title       String
+  body        String
+  createdById String                       @map("created_by") @db.Uuid
+  createdAt   DateTime                     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime                     @updatedAt @map("updated_at") @db.Timestamptz
+  volunteer   Volunteer                    @relation(fields: [volunteerId], references: [id], onDelete: Restrict)
+  edition     Edition                      @relation(fields: [editionId], references: [id], onDelete: Restrict)
+  createdBy   User                         @relation("VolunteerNoteAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+  revisions   VolunteerNoteRevision[]
+
+  @@index([volunteerId, kind, createdAt], map: "volunteer_notes_history_idx")
+  @@index([editionId, volunteerId, kind], map: "volunteer_notes_edition_idx")
+  @@index([createdById], map: "volunteer_notes_author_idx")
+  @@map("volunteer_notes")
+  @@schema("colonia")
+}
+
+model VolunteerNoteRevision {
+  id        String                       @id @default(uuid()) @db.Uuid
+  noteId    String                       @map("note_id") @db.Uuid
+  actorId   String                       @map("actor_id") @db.Uuid
+  action    VolunteerNoteRevisionAction
+  kind      VolunteerNoteKind
+  title     String
+  body      String
+  createdAt DateTime                     @default(now()) @map("created_at") @db.Timestamptz
+  note      VolunteerNote                @relation(fields: [noteId], references: [id], onDelete: Restrict)
+  actor     User                         @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([noteId, createdAt], map: "volunteer_note_revisions_note_idx")
+  @@index([actorId], map: "volunteer_note_revisions_actor_idx")
+  @@map("volunteer_note_revisions")
   @@schema("colonia")
 }

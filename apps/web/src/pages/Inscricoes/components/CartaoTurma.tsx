@@ -35,7 +35,6 @@ export function CartaoTurma({ turma, edicaoId, aoAbrir }: {
         <div className="min-w-0">
           <h2 className="text-[15px] leading-snug font-bold tracking-[-0.2px] text-[#243b56]">{turma.name}</h2>
           {faixa ? <p className="mt-1 text-sm text-[#6d8298]">{faixa}</p> : null}
-          {turma.active === false ? <p className="mt-1 text-xs font-bold text-[#66707c]">Inativa</p> : null}
         </div>
       </div>
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">

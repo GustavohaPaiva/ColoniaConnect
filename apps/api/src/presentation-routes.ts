@@ -1,11 +1,12 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
-  comparePresentationAssignments, isoDate, isoDateSchema, presentationAssignmentSchema, samePresentationAssignment, utcDate,
+  comparePresentationAssignments, isoDate, isoDateSchema, isOperationalDate, presentationAssignmentSchema, samePresentationAssignment, utcDate,
 } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import type { createAccess, Scope } from "./access.js";
 import { allowsClassroom, classroomsOf } from "./alcance.js";
+import { MENSAGEM_DIA_PREPARACAO } from "./dias-edicao.js";
 import { HttpError, readInput } from "./http.js";
 
 type Access = ReturnType<typeof createAccess>;
@@ -24,9 +25,10 @@ async function assertEditionDate(db: PrismaClient, editionId: string, date: stri
   if (operating.length > 0) {
     const allowed = new Set(operating.map((row) => isoDate(row.date)));
     if (!allowed.has(date)) throw new HttpError(400, "A data precisa ser um dos dias de funcionamento da edição.");
-    return;
+  } else if (date < isoDate(edition.startDate) || date > isoDate(edition.endDate)) {
+    throw new HttpError(400, "A data precisa estar dentro do período da edição.");
   }
-  if (date < isoDate(edition.startDate) || date > isoDate(edition.endDate)) throw new HttpError(400, "A data precisa estar dentro do período da edição.");
+  if (!isOperationalDate(date)) throw new HttpError(400, MENSAGEM_DIA_PREPARACAO);
 }
 
 async function assertClassroom(db: PrismaClient, editionId: string, classroomId: string | null, exigirAtiva = false) {

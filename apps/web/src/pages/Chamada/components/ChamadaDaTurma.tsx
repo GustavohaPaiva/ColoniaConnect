@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ViewerEdition } from "@colonia/shared";
+import { operationalDayForModules, operationalEditionDays, type ViewerEdition } from "@colonia/shared";
 import { EstadoConsulta } from "@/components/ui/EstadoConsulta";
 import { Vazio } from "@/components/ui/Vazio";
 import { useRecurso } from "@/hooks/useRecurso";
@@ -18,18 +18,23 @@ export function ChamadaDaTurma({ edicao, turmaId, dia, definirDia }: {
 }) {
   const [aberta, setAberta] = useState(false);
   const [retomarFoco, setRetomarFoco] = useState(false);
-  const consulta = useRecurso(() => listarChamadas(edicao.id, dia), [edicao.id, dia]);
+  const diasOperacionais = operationalEditionDays(edicao.operatingDays);
+  const diaOperacional = operationalDayForModules(edicao.operatingDays, dia);
+  const consulta = useRecurso(
+    () => diaOperacional ? listarChamadas(edicao.id, diaOperacional) : Promise.resolve({ date: "", calls: [], visitors: null }),
+    [edicao.id, diaOperacional],
+  );
   const chamada = consulta.dados?.calls.find((item) => item.id === turmaId) ?? null;
   const resumo = chamada ? resumirChamadas([chamada]) : null;
-  const podeRegistrar = podeMarcarChamada(edicao.permissions, edicao.readOnly, edicao.operatingDays, dia);
-  const podeEncerrar = podeEncerrarChamada(edicao.permissions, edicao.readOnly, edicao.operatingDays, dia);
-  const podeReabrir = podeReabrirChamada(edicao.permissions, edicao.readOnly, edicao.operatingDays, dia);
+  const podeRegistrar = podeMarcarChamada(edicao.permissions, edicao.readOnly, edicao.operatingDays, diaOperacional);
+  const podeEncerrar = podeEncerrarChamada(edicao.permissions, edicao.readOnly, edicao.operatingDays, diaOperacional);
+  const podeReabrir = podeReabrirChamada(edicao.permissions, edicao.readOnly, edicao.operatingDays, diaOperacional);
   const valor = (numero: number) => consulta.carregando && !consulta.dados ? "…" : String(numero);
 
   return (
     <section className="grid gap-3" aria-labelledby="chamada-turma-titulo">
       <h2 id="chamada-turma-titulo" className="text-sm font-bold tracking-[-0.2px] text-[#243b56]">Chamada do dia</h2>
-      <SeletorDiaChamada diasOficiais={edicao.operatingDays} dia={dia} aoMudar={definirDia} />
+      <SeletorDiaChamada diasOficiais={diasOperacionais} dia={diaOperacional} aoMudar={definirDia} />
       <EstadoConsulta erro={consulta.erro} carregando={consulta.carregando && !consulta.dados} rotulo="Carregando a chamada da turma…">
         {resumo ? (
           <GradeIndicadores itens={[
@@ -50,9 +55,9 @@ export function ChamadaDaTurma({ edicao, turmaId, dia, definirDia }: {
             podeRegistrar={podeRegistrar}
             podeEncerrar={podeEncerrar}
             podeReabrir={podeReabrir}
-            aoMarcar={(enrollmentId, status) => marcarChamada(edicao.id, chamada.id, dia, enrollmentId, status).then(() => consulta.recarregar())}
-            aoEncerrar={() => encerrarChamada(edicao.id, chamada.id, dia).then(() => consulta.recarregar())}
-            aoReabrir={(justificativa) => reabrirChamada(edicao.id, chamada.id, dia, justificativa).then(() => consulta.recarregar())}
+            aoMarcar={(enrollmentId, status) => marcarChamada(edicao.id, chamada.id, diaOperacional, enrollmentId, status).then(() => consulta.recarregar())}
+            aoEncerrar={() => encerrarChamada(edicao.id, chamada.id, diaOperacional).then(() => consulta.recarregar())}
+            aoReabrir={(justificativa) => reabrirChamada(edicao.id, chamada.id, diaOperacional, justificativa).then(() => consulta.recarregar())}
           />
         ) : null}
         {chamada && !aberta ? <LinhaChamadaTurma chamada={chamada} focar={retomarFoco} aoAbrir={() => { setRetomarFoco(false); setAberta(true); }} /> : null}

@@ -37,14 +37,15 @@ type PropriedadesLayout = {
   aoAlternarNotas: () => void;
   aoMarcarNota: (id: string) => void;
   aoEscolherEdicao: (id: string) => void;
+  aoSair: () => void;
   children: ReactNode;
 };
 
-export function LayoutPrincipal({ recolhida, menuAberto, modulo, modulos, nome, anoEdicao, nomeEdicao, papel, somenteLeitura, situacaoEdicao, variasEdicoes, edicoes, edicaoId, exibirNotas, notas, erro, aoAlternarRecolhimento, aoAbrirMenu, aoFecharMenu, aoEscolherModulo, aoAlternarNotas, aoMarcarNota, aoEscolherEdicao, children }: PropriedadesLayout) {
+export function LayoutPrincipal({ recolhida, menuAberto, modulo, modulos, nome, anoEdicao, nomeEdicao, papel, somenteLeitura, situacaoEdicao, variasEdicoes, edicoes, edicaoId, exibirNotas, notas, erro, aoAlternarRecolhimento, aoAbrirMenu, aoFecharMenu, aoEscolherModulo, aoAlternarNotas, aoMarcarNota, aoEscolherEdicao, aoSair, children }: PropriedadesLayout) {
   const apresentacaoPropria = modulo === "children" || modulo === "enrollment" || modulo === "editControl";
   return <div className="flex min-h-dvh items-stretch max-md:block">
     {menuAberto && <button className="bg-[#162b4666] backdrop-blur-[3px] max-md:fixed max-md:inset-0 max-md:z-[25] max-md:block md:hidden" aria-label="Fechar menu" onClick={aoFecharMenu} />}
-    <BarraLateral menuAberto={menuAberto} recolhida={recolhida} modulos={modulos} modulo={modulo} nome={nome} aoAlternarRecolhimento={aoAlternarRecolhimento} aoFecharMenu={aoFecharMenu} aoEscolherModulo={aoEscolherModulo} />
+    <BarraLateral menuAberto={menuAberto} recolhida={recolhida} modulos={modulos} modulo={modulo} nome={nome} aoAlternarRecolhimento={aoAlternarRecolhimento} aoFecharMenu={aoFecharMenu} aoEscolherModulo={aoEscolherModulo} aoSair={aoSair} />
     <div className="min-w-0 flex-[1_1_auto]">
       <Cabecalho aoAbrirMenu={aoAbrirMenu} modulo={modulo} anoEdicao={anoEdicao} somenteLeitura={somenteLeitura} situacaoEdicao={situacaoEdicao} exibirNotas={exibirNotas} aoAlternarNotas={aoAlternarNotas} haNotasPendentes={notas.some(nota => !nota.readAt)} />
       <main className="mx-auto grid min-w-0 max-w-[1600px] content-start gap-[21px] px-[17px] pt-4 pb-[35px] max-md:[&>div]:min-w-0 [@media(width>=768px)_and_(width<1101px)]:gap-[25px] [@media(width>=768px)_and_(width<1101px)]:p-[25px] min-[1101px]:gap-[25px] min-[1101px]:px-[38px] min-[1101px]:pt-6 min-[1101px]:pb-[55px]">

@@ -2,6 +2,8 @@ import type { PermissionGrant, PermissionId } from "@colonia/shared";
 import { coordinationGrants, isPermissionId, legacyGrants } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 
+type Db = PrismaClient | Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
+
 const scopeToDatabase = { own: "OWN", classrooms: "CLASSROOMS", teams: "TEAMS", all: "ALL" } as const;
 
 type PermissionRow = {
@@ -106,7 +108,7 @@ export async function ehCoordenacaoAtiva(db: PrismaClient, volunteerId: string) 
 }
 
 export async function salvarConcessoes(
-  db: PrismaClient,
+  db: Db,
   editionId: string,
   volunteerId: string,
   grants: readonly PermissionGrant[],
