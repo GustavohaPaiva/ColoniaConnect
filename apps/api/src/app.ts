@@ -191,5 +191,5 @@ if (process.env.VERCEL === "1") {
   const database = connectDatabase();
   const app = await createApp(database, process.env.APP_ORIGIN ?? "http://localhost:5173");
   app.addHook("onClose", () => database.$disconnect());
-  await app.listen({ port: Number(process.env.PORT ?? 3000) });
+  void app.listen({ port: Number(process.env.PORT ?? 3000) });
 }
