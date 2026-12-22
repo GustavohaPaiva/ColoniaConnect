@@ -29,7 +29,7 @@ jobs:
         run: npm ci
       - name: Compilar a interface
         env:
-          VITE_API_ORIGIN: https://coloniaconnect-api.onrender.com
+          VITE_API_ORIGIN: https://coloniaconnect-api.vercel.app
         run: npm run build -w @colonia/web
       - name: Enviar o site
         uses: actions/upload-pages-artifact@v3
