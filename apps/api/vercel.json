@@ -1,1 +1,0 @@
-{"buildCommand":"cd ../.. && [ \"$VERCEL_ENV\" = preview ] && [ \"$VERCEL_GIT_COMMIT_REF\" = vercel-api-adaptation ] && case \"$DATABASE_URL\" in *@*.neon.tech/*) unset MIGRATION_DATABASE_URL SHADOW_DATABASE_URL; npm run db:deploy;; *) exit 1;; esac"}
