@@ -186,10 +186,13 @@ export async function createApp(db: PrismaClient, origin: string, options?: AppO
 
 
 // Vercel detects this file before server.ts; start Fastify only on Vercel.
+let vercelServer: import("node:http").Server | undefined;
 if (process.env.VERCEL === "1") {
   const { connectDatabase } = await import("./db.js");
   const database = connectDatabase();
   const app = await createApp(database, process.env.APP_ORIGIN ?? "http://localhost:5173");
   app.addHook("onClose", () => database.$disconnect());
-  void app.listen({ port: Number(process.env.PORT ?? 3000) });
+  vercelServer = app.server;
 }
+
+export default vercelServer;
