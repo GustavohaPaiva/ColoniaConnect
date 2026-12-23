@@ -9,7 +9,7 @@ import type { PrismaClient } from "./generated/client.js";
 import type { createAccess } from "./access.js";
 import { destinoVisivel, rosterDaEdicao } from "./atuacao.js";
 import { allows, classroomsOf } from "./alcance.js";
-import { resolverAcesso } from "./acesso-edicao.js";
+import { resolverAcessos } from "./acesso-edicao.js";
 import { listChildRegistry } from "./child-registry.js";
 import { confirmChildEnrollment, deleteChild, editionClassrooms } from "./enrollment-flow.js";
 import { ehCoordenacaoAtiva } from "./concessoes.js";
@@ -88,8 +88,9 @@ type AlcanceOcorrencias = "all" | string[] | null;
 
 async function alcancesDeOcorrencias(db: PrismaClient, volunteerId: string, editionIds: readonly string[]) {
   const mapa = new Map<string, AlcanceOcorrencias>();
+  const acessos = await resolverAcessos(db, volunteerId, editionIds);
   for (const editionId of editionIds) {
-    const entrada = await resolverAcesso(db, volunteerId, editionId);
+    const entrada = acessos.get(editionId) ?? null;
     if (!entrada || !hasGrant(entrada.grants, "occurrences:read")) {
       mapa.set(editionId, null);
       continue;

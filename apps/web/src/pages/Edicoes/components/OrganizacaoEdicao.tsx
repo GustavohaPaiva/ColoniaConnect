@@ -198,7 +198,6 @@ export function OrganizacaoEdicao({
       <SecaoRecolhivel
         idTitulo="organizacao-titulo"
         titulo="Turmas e equipes"
-        icone={<School className="size-4" aria-hidden />}
         aberta={secoes.turmas}
         aoAlternar={() => alternar("turmas")}
       >
@@ -223,7 +222,7 @@ export function OrganizacaoEdicao({
             {podeGerir ? (
               <Button
                 type="button"
-                className="w-full sm:w-auto mt-4 md:mt-0"
+                className="w-full mt-4 md:mt-0"
                 onClick={() => {
                   setErro("");
                   setTurmaModal(null);
@@ -353,7 +352,7 @@ export function OrganizacaoEdicao({
             {podeGerir ? (
               <Button
                 type="button"
-                className="w-full sm:w-auto"
+                className="w-full"
                 onClick={() => {
                   setErro("");
                   setEquipeModal(null);
@@ -453,7 +452,10 @@ export function OrganizacaoEdicao({
         </section>
         {podeGerir && (turmasInativas.length || equipesInativas.length) ? (
           <section className="mt-5" aria-labelledby="inativas-organizacao">
-            <h3 id="inativas-organizacao" className="text-sm font-bold tracking-[-0.2px] text-[#243b56]">
+            <h3
+              id="inativas-organizacao"
+              className="text-sm font-bold tracking-[-0.2px] text-[#243b56]"
+            >
               Turmas e equipes inativas
             </h3>
             <p className="mt-1 text-sm text-[#6d8298]">
@@ -461,15 +463,37 @@ export function OrganizacaoEdicao({
             </p>
             <ul className="mt-3 grid gap-2">
               {turmasInativas.map((turma) => (
-                <li key={turma.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e2e9f1] bg-white px-3 py-2">
-                  <span className="text-sm font-semibold text-[#243b56]">{turma.name}</span>
-                  <Button type="button" variant="outline" onClick={() => void reativarTurma(turma)}>Reativar</Button>
+                <li
+                  key={turma.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e2e9f1] bg-white px-3 py-2"
+                >
+                  <span className="text-sm font-semibold text-[#243b56]">
+                    {turma.name}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void reativarTurma(turma)}
+                  >
+                    Reativar
+                  </Button>
                 </li>
               ))}
               {equipesInativas.map((equipe) => (
-                <li key={equipe.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e2e9f1] bg-white px-3 py-2">
-                  <span className="text-sm font-semibold text-[#243b56]">{equipe.name}</span>
-                  <Button type="button" variant="outline" onClick={() => void reativarEquipe(equipe)}>Reativar</Button>
+                <li
+                  key={equipe.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#e2e9f1] bg-white px-3 py-2"
+                >
+                  <span className="text-sm font-semibold text-[#243b56]">
+                    {equipe.name}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void reativarEquipe(equipe)}
+                  >
+                    Reativar
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -537,16 +561,23 @@ export function OrganizacaoEdicao({
       {confirmacao ? (
         <ModalConfirmar
           titulo={
-            confirmacao.tipo === "desativar-turma" || confirmacao.tipo === "desativar-equipe"
+            confirmacao.tipo === "desativar-turma" ||
+            confirmacao.tipo === "desativar-equipe"
               ? `Desativar ${confirmacao.tipo === "desativar-turma" ? "turma" : "equipe"}`
               : `Excluir ${confirmacao.tipo === "turma" ? "turma" : "equipe"}`
           }
           descricao={
-            confirmacao.tipo === "desativar-turma" || confirmacao.tipo === "desativar-equipe"
+            confirmacao.tipo === "desativar-turma" ||
+            confirmacao.tipo === "desativar-equipe"
               ? `${confirmacao.registro.name} sai das listas operacionais. O histórico permanece e a reativação continua disponível.`
               : `${confirmacao.registro.name} só pode ser excluída quando não houver matrículas, atribuições, participações ou histórico.`
           }
-          confirmar={confirmacao.tipo === "desativar-turma" || confirmacao.tipo === "desativar-equipe" ? "Desativar" : "Excluir"}
+          confirmar={
+            confirmacao.tipo === "desativar-turma" ||
+            confirmacao.tipo === "desativar-equipe"
+              ? "Desativar"
+              : "Excluir"
+          }
           perigo={confirmacao.tipo === "turma" || confirmacao.tipo === "equipe"}
           aoFechar={() => setConfirmacao(null)}
           aoConfirmar={executarConfirmacao}

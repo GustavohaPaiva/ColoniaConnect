@@ -1,0 +1,61 @@
+{
+  "ambiente": "local-descartavel-latencia-simulada",
+  "banco": "127.0.0.1:55432/colonia_audit",
+  "atrasoSqlMs": 180,
+  "aviso": "Cada operação Prisma esperou o atraso informado antes de ir ao Postgres local. Não é medição de produção.",
+  "medicoes": {
+    "/auth/me": {
+      "n": 6,
+      "status": 200,
+      "medianaMs": 551,
+      "p95Ms": 556,
+      "consultas": 4
+    },
+    "/notifications": {
+      "n": 6,
+      "status": 200,
+      "medianaMs": 368.5,
+      "p95Ms": 370.2,
+      "consultas": 2
+    },
+    "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/registry?limit=25&sort=name_asc": {
+      "n": 6,
+      "status": 200,
+      "medianaMs": 740.9,
+      "p95Ms": 750.2,
+      "consultas": 5
+    },
+    "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/4ce3c207-54d2-4a51-bd61-6a4a9e1b4ecf": {
+      "n": 6,
+      "status": 200,
+      "medianaMs": 741.8,
+      "p95Ms": 779.6,
+      "consultas": 16
+    },
+    "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/kitchen?date=2027-01-24": {
+      "n": 6,
+      "status": 200,
+      "medianaMs": 1301.4,
+      "p95Ms": 1311.4,
+      "consultas": 31
+    },
+    "/volunteers/eeb10b37-0042-4916-ab42-0b7ec672bf5e": {
+      "n": 6,
+      "status": 200,
+      "medianaMs": 372.2,
+      "p95Ms": 376.8,
+      "consultas": 10
+    }
+  },
+  "operacional": {
+    "status": 200,
+    "consultas": 5,
+    "sql": [
+      " SELECT s.expires_at, u.id AS user_id, u.volunteer_id, u.username, u.active, u.must_change_password, u.general_coordination, v.full_name FRO",
+      " SELECT a.edition_id::text AS edition_id, a.kind::text AS kind, a.active, e.id::text AS id, e.status::text AS status, e.name, e.year, e.star",
+      "SELECT \"colonia\".\"edition_operating_days\".\"edition_id\", \"colonia\".\"edition_operating_days\".\"date\" FROM \"colonia\".\"edition_operating_days\" WH",
+      " SELECT p.edition_id::text AS edition_id, p.classroom_id::text AS classroom_id, p.team_id::text AS team_id, c.name AS classroom_name, t.name",
+      " SELECT p.edition_id::text AS edition_id, p.permission, p.scope_kind::text AS scope_kind, COALESCE(array_agg(DISTINCT c.classroom_id::text) "
+    ]
+  }
+}

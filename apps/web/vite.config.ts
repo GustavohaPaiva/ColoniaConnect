@@ -5,7 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 
-const basePublicacao = "/ColoniaConnect/";
+const basePublicacao = "/";
 
 function paginaNaoEncontrada(): Plugin {
   return {
@@ -25,7 +25,15 @@ export default defineConfig(({ mode }) => {
   return {
     base: mode === "production" ? basePublicacao : "/",
     plugins: [react(), tailwindcss(), paginaNaoEncontrada()],
-    resolve: { alias: { "@": fileURLToPath(new URL("./src/", import.meta.url)) } },
-    server: { port: 5173, strictPort: true, proxy: { "/api": `http://127.0.0.1:${process.env.LOCAL_API_PORT || PORT || 3001}` } },
+    resolve: {
+      alias: { "@": fileURLToPath(new URL("./src/", import.meta.url)) },
+    },
+    server: {
+      port: 5173,
+      strictPort: true,
+      proxy: {
+        "/api": `http://127.0.0.1:${process.env.LOCAL_API_PORT || PORT || 3001}`,
+      },
+    },
   };
 });

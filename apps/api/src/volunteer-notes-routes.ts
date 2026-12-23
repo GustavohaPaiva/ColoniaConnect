@@ -3,7 +3,7 @@ import { z } from "zod";
 import { hasGrant, volunteerNoteSchema, type VolunteerNoteKind } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import type { Actor, createAccess } from "./access.js";
-import { resolverAcesso } from "./acesso-edicao.js";
+import { resolverAcessos } from "./acesso-edicao.js";
 import { ehCoordenacaoAtiva } from "./concessoes.js";
 import { deny, HttpError, readInput } from "./http.js";
 
@@ -30,12 +30,14 @@ async function edicoesVisiveisParaNota(
     select: { editionId: true, kind: true },
   });
   const ids: string[] = [];
+  const resolvidos = await resolverAcessos(db, actorVolunteerId, acessos.map((acesso) => acesso.editionId));
+  const coordenacaoAtiva = kind === "OCCURRENCE" ? await ehCoordenacaoAtiva(db, actorVolunteerId) : false;
   for (const acesso of acessos) {
-    const entrada = await resolverAcesso(db, actorVolunteerId, acesso.editionId);
+    const entrada = resolvidos.get(acesso.editionId) ?? null;
     if (!entrada) continue;
     if (entrada.edition.status === "CLOSED" && !hasGrant(entrada.grants, "edition:read-closed")) continue;
     if (kind === "OCCURRENCE") {
-      if (acesso.kind !== "COORDINATION" || !await ehCoordenacaoAtiva(db, actorVolunteerId)) continue;
+      if (acesso.kind !== "COORDINATION" || !coordenacaoAtiva) continue;
     } else if (!hasGrant(entrada.grants, "volunteers:read") && acesso.kind !== "COORDINATION") {
       continue;
     }

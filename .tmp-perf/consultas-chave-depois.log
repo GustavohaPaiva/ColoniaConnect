@@ -1,0 +1,22 @@
+{"level":30,"time":1797947864846,"pid":10598,"hostname":"MacBook-Air-de-Gustavo.local","msg":"Server listening at http://127.0.0.1:3012"}
+{"level":30,"time":1797947864858,"pid":10598,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1","req":{"method":"POST","url":"/api/v1/auth/login","host":"127.0.0.1:3012","remoteAddress":"127.0.0.1","remotePort":54613},"msg":"incoming request"}
+{"level":30,"time":1797947864941,"pid":10598,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1","res":{"statusCode":204},"responseTime":83.318208,"msg":"request completed"}
+{"level":30,"time":1797947864944,"pid":10598,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3012","remoteAddress":"127.0.0.1","remotePort":54615},"msg":"incoming request"}
+{"level":30,"time":1797947864962,"pid":10598,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2","res":{"statusCode":200},"responseTime":18.04258299999998,"msg":"request completed"}
+{"level":30,"time":1797947864963,"pid":10598,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3012","remoteAddress":"127.0.0.1","remotePort":54613},"msg":"incoming request"}
+{"level":30,"time":1797947864965,"pid":10598,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3","res":{"statusCode":200},"responseTime":2.4534590000000094,"msg":"request completed"}
+{"level":30,"time":1797947864967,"pid":10598,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/kitchen?date=2027-01-24","host":"127.0.0.1:3012","remoteAddress":"127.0.0.1","remotePort":54615},"msg":"incoming request"}
+{"level":30,"time":1797947864993,"pid":10598,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4","res":{"statusCode":200},"responseTime":26.29050000000001,"msg":"request completed"}
+{"level":30,"time":1797947864995,"pid":10598,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/registry?limit=25&sort=name_asc","host":"127.0.0.1:3012","remoteAddress":"127.0.0.1","remotePort":54613},"msg":"incoming request"}
+{"level":30,"time":1797947865002,"pid":10598,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5","res":{"statusCode":200},"responseTime":6.7357920000000036,"msg":"request completed"}
+{
+  "authMe": 4,
+  "kitchen": 31,
+  "registry": 5,
+  "authMeSql": [
+    " SELECT s.expires_at, u.id AS user_id, u.volunteer_id, u.username, u.active, u.must_change_password, u.general_coordination, v.full_name FROM colonia.sessions s INNER JOIN colonia.",
+    " SELECT a.edition_id::text AS edition_id, a.kind::text AS kind, a.active, e.id::text AS id, e.status::text AS status, e.name, e.year, e.start_date, e.end_date, e.age_reference_date",
+    "SELECT \"colonia\".\"edition_operating_days\".\"edition_id\", \"colonia\".\"edition_operating_days\".\"date\" FROM \"colonia\".\"edition_operating_days\" WHERE \"colonia\".\"edition_operating_days\".\"",
+    " SELECT p.edition_id::text AS edition_id, p.classroom_id::text AS classroom_id, p.team_id::text AS team_id, c.name AS classroom_name, t.name AS team_name FROM colonia.participation"
+  ]
+}

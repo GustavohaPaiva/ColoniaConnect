@@ -91,18 +91,25 @@ export const gruposNavegacao: GrupoNavegacao[] = [
     id: "colonia",
     rotulo: "Colônia",
     icone: Trees,
-    itens: ["children", "enrollment", "attendance", "kitchen"],
-  },
-  {
-    id: "operacao",
-    rotulo: "Operação",
-    icone: ListChecks,
-    itens: ["occurrences", "schedule", "tasks"],
+    itens: ["children", "enrollment", "attendance"],
   },
   {
     id: "gestao",
     rotulo: "Gestão",
     icone: Briefcase,
-    itens: ["people", "editControl", "finance", "sponsors", "reports"],
+    itens: ["people", "editControl"],
   },
 ];
+
+//, "kitchen"
+
+/* 
+{
+    id: "operacao",
+    rotulo: "Operação",
+    icone: ListChecks,
+    itens: ["occurrences", "schedule", "tasks"],
+  },
+*/
+
+// "finance", "sponsors", "reports"

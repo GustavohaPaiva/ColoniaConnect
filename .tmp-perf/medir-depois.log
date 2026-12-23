@@ -1,0 +1,946 @@
+{"level":30,"time":1797947863670,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","msg":"Server listening at http://127.0.0.1:3011"}
+{"level":30,"time":1797947863679,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1","req":{"method":"GET","url":"/api/v1/health","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863681,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1","res":{"statusCode":200},"responseTime":1.6854999999999905,"msg":"request completed"}
+{"level":30,"time":1797947863685,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2","req":{"method":"POST","url":"/api/v1/auth/login","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863769,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2","res":{"statusCode":204},"responseTime":84.36975000000001,"msg":"request completed"}
+{"level":30,"time":1797947863770,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863790,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3","res":{"statusCode":200},"responseTime":19.92933400000004,"msg":"request completed"}
+{"level":30,"time":1797947863792,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863798,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4","res":{"statusCode":200},"responseTime":6.122792000000004,"msg":"request completed"}
+{"level":30,"time":1797947863801,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863807,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5","res":{"statusCode":200},"responseTime":6.17470800000001,"msg":"request completed"}
+{"level":30,"time":1797947863809,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-6","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/calls?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863828,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-6","res":{"statusCode":200},"responseTime":19.04325,"msg":"request completed"}
+{"level":30,"time":1797947863830,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-7","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863834,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-7","res":{"statusCode":200},"responseTime":4.571291999999971,"msg":"request completed"}
+{"level":30,"time":1797947863836,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-8","req":{"method":"GET","url":"/api/v1/volunteers?editionId=f0184b94-f953-4b92-9d9e-85c767cb54c1","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863840,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-8","res":{"statusCode":200},"responseTime":4.157083999999998,"msg":"request completed"}
+{"level":30,"time":1797947863842,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-9","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863843,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-9","res":{"statusCode":200},"responseTime":0.9321669999999926,"msg":"request completed"}
+{"level":30,"time":1797947863844,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-a","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863845,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-a","res":{"statusCode":200},"responseTime":0.8618749999999977,"msg":"request completed"}
+{"level":30,"time":1797947863847,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-b","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863848,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-b","res":{"statusCode":200},"responseTime":0.8424999999999727,"msg":"request completed"}
+{"level":30,"time":1797947863849,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-c","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863850,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-c","res":{"statusCode":200},"responseTime":0.8973750000000109,"msg":"request completed"}
+{"level":30,"time":1797947863851,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-d","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863852,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-d","res":{"statusCode":200},"responseTime":0.745708000000036,"msg":"request completed"}
+{"level":30,"time":1797947863854,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-e","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863854,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-e","res":{"statusCode":200},"responseTime":0.7069160000000352,"msg":"request completed"}
+{"level":30,"time":1797947863856,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-f","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863856,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-f","res":{"statusCode":200},"responseTime":0.6924170000000345,"msg":"request completed"}
+{"level":30,"time":1797947863858,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-g","req":{"method":"GET","url":"/api/v1/notifications","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863859,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-g","res":{"statusCode":200},"responseTime":1.394625000000019,"msg":"request completed"}
+{"level":30,"time":1797947863861,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-h","req":{"method":"GET","url":"/api/v1/notifications","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863861,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-h","res":{"statusCode":200},"responseTime":0.5163749999999823,"msg":"request completed"}
+{"level":30,"time":1797947863863,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-i","req":{"method":"GET","url":"/api/v1/notifications","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863863,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-i","res":{"statusCode":200},"responseTime":0.5363749999999641,"msg":"request completed"}
+{"level":30,"time":1797947863865,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-j","req":{"method":"GET","url":"/api/v1/notifications","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863865,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-j","res":{"statusCode":200},"responseTime":0.5346670000000131,"msg":"request completed"}
+{"level":30,"time":1797947863867,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-k","req":{"method":"GET","url":"/api/v1/notifications","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863867,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-k","res":{"statusCode":200},"responseTime":0.5368750000000091,"msg":"request completed"}
+{"level":30,"time":1797947863869,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-l","req":{"method":"GET","url":"/api/v1/notifications","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863869,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-l","res":{"statusCode":200},"responseTime":0.4631660000000011,"msg":"request completed"}
+{"level":30,"time":1797947863870,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-m","req":{"method":"GET","url":"/api/v1/notifications","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863871,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-m","res":{"statusCode":200},"responseTime":0.5583340000000021,"msg":"request completed"}
+{"level":30,"time":1797947863872,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-n","req":{"method":"GET","url":"/api/v1/editions","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863875,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-n","res":{"statusCode":200},"responseTime":2.4123749999999973,"msg":"request completed"}
+{"level":30,"time":1797947863876,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-o","req":{"method":"GET","url":"/api/v1/editions","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863877,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-o","res":{"statusCode":200},"responseTime":0.7465419999999767,"msg":"request completed"}
+{"level":30,"time":1797947863878,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-p","req":{"method":"GET","url":"/api/v1/editions","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863879,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-p","res":{"statusCode":200},"responseTime":0.7982079999999883,"msg":"request completed"}
+{"level":30,"time":1797947863881,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-q","req":{"method":"GET","url":"/api/v1/editions","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863881,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-q","res":{"statusCode":200},"responseTime":0.7794999999999845,"msg":"request completed"}
+{"level":30,"time":1797947863883,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-r","req":{"method":"GET","url":"/api/v1/editions","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863884,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-r","res":{"statusCode":200},"responseTime":0.8025829999999701,"msg":"request completed"}
+{"level":30,"time":1797947863885,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-s","req":{"method":"GET","url":"/api/v1/editions","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863886,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-s","res":{"statusCode":200},"responseTime":0.7520840000000248,"msg":"request completed"}
+{"level":30,"time":1797947863887,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-t","req":{"method":"GET","url":"/api/v1/editions","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863888,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-t","res":{"statusCode":200},"responseTime":0.7153749999999945,"msg":"request completed"}
+{"level":30,"time":1797947863889,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-u","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863897,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-u","res":{"statusCode":200},"responseTime":7.232291999999973,"msg":"request completed"}
+{"level":30,"time":1797947863898,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-v","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863900,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-v","res":{"statusCode":200},"responseTime":1.600750000000005,"msg":"request completed"}
+{"level":30,"time":1797947863901,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-w","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863903,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-w","res":{"statusCode":200},"responseTime":1.3789999999999623,"msg":"request completed"}
+{"level":30,"time":1797947863904,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-x","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863905,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-x","res":{"statusCode":200},"responseTime":1.2917909999999893,"msg":"request completed"}
+{"level":30,"time":1797947863907,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-y","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863908,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-y","res":{"statusCode":200},"responseTime":1.3124580000000492,"msg":"request completed"}
+{"level":30,"time":1797947863909,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-z","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863911,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-z","res":{"statusCode":200},"responseTime":1.4511249999999905,"msg":"request completed"}
+{"level":30,"time":1797947863912,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-10","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863914,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-10","res":{"statusCode":200},"responseTime":1.2186669999999822,"msg":"request completed"}
+{"level":30,"time":1797947863914,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-11","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/presentation-assignments","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863915,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-11","res":{"statusCode":200},"responseTime":1.610749999999996,"msg":"request completed"}
+{"level":30,"time":1797947863917,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-12","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/presentation-assignments","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863918,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-12","res":{"statusCode":200},"responseTime":0.9121660000000134,"msg":"request completed"}
+{"level":30,"time":1797947863919,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-13","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/presentation-assignments","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863920,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-13","res":{"statusCode":200},"responseTime":0.6985410000000343,"msg":"request completed"}
+{"level":30,"time":1797947863921,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-14","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/presentation-assignments","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863922,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-14","res":{"statusCode":200},"responseTime":0.748833999999988,"msg":"request completed"}
+{"level":30,"time":1797947863923,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-15","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/presentation-assignments","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863924,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-15","res":{"statusCode":200},"responseTime":0.8274999999999864,"msg":"request completed"}
+{"level":30,"time":1797947863926,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-16","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/presentation-assignments","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863926,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-16","res":{"statusCode":200},"responseTime":0.7401250000000346,"msg":"request completed"}
+{"level":30,"time":1797947863928,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-17","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/presentation-assignments","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863929,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-17","res":{"statusCode":200},"responseTime":0.802708999999993,"msg":"request completed"}
+{"level":30,"time":1797947863930,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-18","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/registry?limit=25&sort=name_asc","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863935,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-18","res":{"statusCode":200},"responseTime":5.10691700000001,"msg":"request completed"}
+{"level":30,"time":1797947863937,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-19","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/registry?limit=25&sort=name_asc","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863940,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-19","res":{"statusCode":200},"responseTime":3.7595000000000027,"msg":"request completed"}
+{"level":30,"time":1797947863942,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1a","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/registry?limit=25&sort=name_asc","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863944,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1a","res":{"statusCode":200},"responseTime":2.2130839999999807,"msg":"request completed"}
+{"level":30,"time":1797947863945,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1b","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/registry?limit=25&sort=name_asc","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863948,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1b","res":{"statusCode":200},"responseTime":2.172875000000033,"msg":"request completed"}
+{"level":30,"time":1797947863949,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1c","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/registry?limit=25&sort=name_asc","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863951,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1c","res":{"statusCode":200},"responseTime":2.0852919999999813,"msg":"request completed"}
+{"level":30,"time":1797947863953,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1d","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/registry?limit=25&sort=name_asc","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863955,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1d","res":{"statusCode":200},"responseTime":2.0399170000000026,"msg":"request completed"}
+{"level":30,"time":1797947863955,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1e","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/registry?limit=25&sort=name_asc","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863958,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1e","res":{"statusCode":200},"responseTime":2.771915999999976,"msg":"request completed"}
+{"level":30,"time":1797947863959,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1f","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863960,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1f","res":{"statusCode":200},"responseTime":1.0224170000000186,"msg":"request completed"}
+{"level":30,"time":1797947863961,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1g","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863962,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1g","res":{"statusCode":200},"responseTime":0.8640839999999912,"msg":"request completed"}
+{"level":30,"time":1797947863964,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1h","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863965,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1h","res":{"statusCode":200},"responseTime":0.8136250000000018,"msg":"request completed"}
+{"level":30,"time":1797947863966,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1i","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863967,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1i","res":{"statusCode":200},"responseTime":0.8134579999999687,"msg":"request completed"}
+{"level":30,"time":1797947863968,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1j","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863969,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1j","res":{"statusCode":200},"responseTime":0.7828330000000392,"msg":"request completed"}
+{"level":30,"time":1797947863970,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1k","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863971,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1k","res":{"statusCode":200},"responseTime":0.8388340000000198,"msg":"request completed"}
+{"level":30,"time":1797947863973,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1l","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947863973,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1l","res":{"statusCode":200},"responseTime":0.8434579999999983,"msg":"request completed"}
+{"level":30,"time":1797947863975,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1m","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/4ce3c207-54d2-4a51-bd61-6a4a9e1b4ecf","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947863990,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1m","res":{"statusCode":200},"responseTime":15.276540999999952,"msg":"request completed"}
+{"level":30,"time":1797947863992,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1n","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/4ce3c207-54d2-4a51-bd61-6a4a9e1b4ecf","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864004,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1n","res":{"statusCode":200},"responseTime":12.780624999999986,"msg":"request completed"}
+{"level":30,"time":1797947864006,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1o","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/4ce3c207-54d2-4a51-bd61-6a4a9e1b4ecf","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864008,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1o","res":{"statusCode":200},"responseTime":2.561958000000004,"msg":"request completed"}
+{"level":30,"time":1797947864010,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1p","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/4ce3c207-54d2-4a51-bd61-6a4a9e1b4ecf","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864012,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1p","res":{"statusCode":200},"responseTime":1.6733330000000706,"msg":"request completed"}
+{"level":30,"time":1797947864013,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1q","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/4ce3c207-54d2-4a51-bd61-6a4a9e1b4ecf","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864015,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1q","res":{"statusCode":200},"responseTime":1.544499999999971,"msg":"request completed"}
+{"level":30,"time":1797947864016,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1r","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/4ce3c207-54d2-4a51-bd61-6a4a9e1b4ecf","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864018,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1r","res":{"statusCode":200},"responseTime":1.971208000000047,"msg":"request completed"}
+{"level":30,"time":1797947864019,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1s","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/4ce3c207-54d2-4a51-bd61-6a4a9e1b4ecf","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864021,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1s","res":{"statusCode":200},"responseTime":1.9499590000000353,"msg":"request completed"}
+{"level":30,"time":1797947864023,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1t","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864024,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1t","res":{"statusCode":200},"responseTime":1.1654170000000477,"msg":"request completed"}
+{"level":30,"time":1797947864025,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1u","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864026,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1u","res":{"statusCode":200},"responseTime":0.8179159999999683,"msg":"request completed"}
+{"level":30,"time":1797947864028,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1v","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864028,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1v","res":{"statusCode":200},"responseTime":0.8257919999999785,"msg":"request completed"}
+{"level":30,"time":1797947864030,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1w","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864031,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1w","res":{"statusCode":200},"responseTime":0.8745000000000118,"msg":"request completed"}
+{"level":30,"time":1797947864032,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1x","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864033,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1x","res":{"statusCode":200},"responseTime":0.8627909999999019,"msg":"request completed"}
+{"level":30,"time":1797947864034,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1y","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864035,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1y","res":{"statusCode":200},"responseTime":0.8095829999999751,"msg":"request completed"}
+{"level":30,"time":1797947864036,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1z","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864037,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1z","res":{"statusCode":200},"responseTime":0.8638750000000073,"msg":"request completed"}
+{"level":30,"time":1797947864039,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-20","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/enrollments","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864040,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-20","res":{"statusCode":200},"responseTime":1.6712499999999864,"msg":"request completed"}
+{"level":30,"time":1797947864042,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-21","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/enrollments","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864043,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-21","res":{"statusCode":200},"responseTime":1.162417000000005,"msg":"request completed"}
+{"level":30,"time":1797947864044,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-22","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/enrollments","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864046,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-22","res":{"statusCode":200},"responseTime":1.1282919999999876,"msg":"request completed"}
+{"level":30,"time":1797947864047,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-23","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/enrollments","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864048,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-23","res":{"statusCode":200},"responseTime":1.0169579999999314,"msg":"request completed"}
+{"level":30,"time":1797947864049,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-24","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/enrollments","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864050,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-24","res":{"statusCode":200},"responseTime":1.0307500000000118,"msg":"request completed"}
+{"level":30,"time":1797947864052,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-25","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/enrollments","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864053,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-25","res":{"statusCode":200},"responseTime":1.0874590000000808,"msg":"request completed"}
+{"level":30,"time":1797947864054,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-26","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/enrollments","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864055,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-26","res":{"statusCode":200},"responseTime":1.0329169999999976,"msg":"request completed"}
+{"level":30,"time":1797947864057,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-27","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/calls?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864060,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-27","res":{"statusCode":200},"responseTime":2.748499999999922,"msg":"request completed"}
+{"level":30,"time":1797947864061,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-28","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/calls?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864064,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-28","res":{"statusCode":200},"responseTime":2.730291999999963,"msg":"request completed"}
+{"level":30,"time":1797947864066,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-29","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/calls?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864068,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-29","res":{"statusCode":200},"responseTime":2.295957999999928,"msg":"request completed"}
+{"level":30,"time":1797947864070,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2a","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/calls?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864072,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2a","res":{"statusCode":200},"responseTime":2.363334000000009,"msg":"request completed"}
+{"level":30,"time":1797947864074,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2b","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/calls?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864076,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2b","res":{"statusCode":200},"responseTime":2.6747500000000173,"msg":"request completed"}
+{"level":30,"time":1797947864078,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2c","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/calls?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864080,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2c","res":{"statusCode":200},"responseTime":2.2897499999999127,"msg":"request completed"}
+{"level":30,"time":1797947864081,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2d","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/calls?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864084,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2d","res":{"statusCode":200},"responseTime":2.26075000000003,"msg":"request completed"}
+{"level":30,"time":1797947864085,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2e","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/staff?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864089,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2e","res":{"statusCode":200},"responseTime":3.7009590000000117,"msg":"request completed"}
+{"level":30,"time":1797947864090,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2f","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/staff?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864093,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2f","res":{"statusCode":200},"responseTime":2.4684590000000526,"msg":"request completed"}
+{"level":30,"time":1797947864094,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2g","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/staff?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864097,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2g","res":{"statusCode":200},"responseTime":2.350082999999927,"msg":"request completed"}
+{"level":30,"time":1797947864098,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2h","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/staff?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864100,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2h","res":{"statusCode":200},"responseTime":2.0649170000000368,"msg":"request completed"}
+{"level":30,"time":1797947864101,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2i","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/staff?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864104,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2i","res":{"statusCode":200},"responseTime":2.9660829999999123,"msg":"request completed"}
+{"level":30,"time":1797947864106,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2j","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/staff?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864108,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2j","res":{"statusCode":200},"responseTime":2.0581660000000284,"msg":"request completed"}
+{"level":30,"time":1797947864109,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2k","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/staff?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864111,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2k","res":{"statusCode":200},"responseTime":1.9394999999999527,"msg":"request completed"}
+{"level":30,"time":1797947864113,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2l","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/kitchen?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864118,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2l","res":{"statusCode":200},"responseTime":5.430832999999893,"msg":"request completed"}
+{"level":30,"time":1797947864120,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2m","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/kitchen?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864124,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2m","res":{"statusCode":200},"responseTime":4.44395899999995,"msg":"request completed"}
+{"level":30,"time":1797947864125,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2n","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/kitchen?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864130,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2n","res":{"statusCode":200},"responseTime":4.456416999999988,"msg":"request completed"}
+{"level":30,"time":1797947864131,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2o","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/kitchen?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864137,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2o","res":{"statusCode":200},"responseTime":5.269499999999994,"msg":"request completed"}
+{"level":30,"time":1797947864138,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2p","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/kitchen?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864143,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2p","res":{"statusCode":200},"responseTime":4.547708000000057,"msg":"request completed"}
+{"level":30,"time":1797947864144,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2q","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/kitchen?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864148,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2q","res":{"statusCode":200},"responseTime":4.164792000000034,"msg":"request completed"}
+{"level":30,"time":1797947864150,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2r","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/kitchen?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864154,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2r","res":{"statusCode":200},"responseTime":3.9007500000000164,"msg":"request completed"}
+{"level":30,"time":1797947864155,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2s","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/occurrences","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864157,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2s","res":{"statusCode":200},"responseTime":2.144749999999931,"msg":"request completed"}
+{"level":30,"time":1797947864159,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2t","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/occurrences","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864160,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2t","res":{"statusCode":200},"responseTime":1.0283339999999725,"msg":"request completed"}
+{"level":30,"time":1797947864161,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2u","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/occurrences","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864162,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2u","res":{"statusCode":200},"responseTime":0.9388340000000426,"msg":"request completed"}
+{"level":30,"time":1797947864164,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2v","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/occurrences","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864164,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2v","res":{"statusCode":200},"responseTime":0.8977499999999736,"msg":"request completed"}
+{"level":30,"time":1797947864166,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2w","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/occurrences","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864167,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2w","res":{"statusCode":200},"responseTime":0.9493750000000318,"msg":"request completed"}
+{"level":30,"time":1797947864168,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2x","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/occurrences","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864170,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2x","res":{"statusCode":200},"responseTime":1.586208000000056,"msg":"request completed"}
+{"level":30,"time":1797947864171,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2y","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/occurrences","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864173,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2y","res":{"statusCode":200},"responseTime":1.6802920000000086,"msg":"request completed"}
+{"level":30,"time":1797947864174,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2z","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864177,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2z","res":{"statusCode":200},"responseTime":2.576750000000061,"msg":"request completed"}
+{"level":30,"time":1797947864179,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-30","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864181,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-30","res":{"statusCode":200},"responseTime":2.1930830000000014,"msg":"request completed"}
+{"level":30,"time":1797947864183,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-31","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864186,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-31","res":{"statusCode":200},"responseTime":2.60941600000001,"msg":"request completed"}
+{"level":30,"time":1797947864187,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-32","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864189,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-32","res":{"statusCode":200},"responseTime":2.2380829999999605,"msg":"request completed"}
+{"level":30,"time":1797947864191,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-33","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864193,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-33","res":{"statusCode":200},"responseTime":2.0483749999999645,"msg":"request completed"}
+{"level":30,"time":1797947864194,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-34","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864196,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-34","res":{"statusCode":200},"responseTime":1.9244999999999663,"msg":"request completed"}
+{"level":30,"time":1797947864198,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-35","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864199,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-35","res":{"statusCode":200},"responseTime":1.8222910000000638,"msg":"request completed"}
+{"level":30,"time":1797947864201,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-36","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864202,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-36","res":{"statusCode":200},"responseTime":1.470542000000023,"msg":"request completed"}
+{"level":30,"time":1797947864204,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-37","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864205,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-37","res":{"statusCode":200},"responseTime":1.1162080000000287,"msg":"request completed"}
+{"level":30,"time":1797947864206,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-38","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864207,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-38","res":{"statusCode":200},"responseTime":1.1191669999999476,"msg":"request completed"}
+{"level":30,"time":1797947864209,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-39","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864210,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-39","res":{"statusCode":200},"responseTime":1.0365829999999505,"msg":"request completed"}
+{"level":30,"time":1797947864211,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3a","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864212,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3a","res":{"statusCode":200},"responseTime":1.0585839999999962,"msg":"request completed"}
+{"level":30,"time":1797947864214,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3b","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864215,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3b","res":{"statusCode":200},"responseTime":1.0081250000000637,"msg":"request completed"}
+{"level":30,"time":1797947864216,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3c","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864217,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3c","res":{"statusCode":200},"responseTime":1.2672910000000002,"msg":"request completed"}
+{"level":30,"time":1797947864219,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3d","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/tasks","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864223,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3d","res":{"statusCode":200},"responseTime":4.269416999999976,"msg":"request completed"}
+{"level":30,"time":1797947864224,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3e","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/tasks","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864226,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3e","res":{"statusCode":200},"responseTime":1.242750000000001,"msg":"request completed"}
+{"level":30,"time":1797947864227,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3f","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/tasks","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864228,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3f","res":{"statusCode":200},"responseTime":1.2112079999999423,"msg":"request completed"}
+{"level":30,"time":1797947864229,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3g","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/tasks","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864231,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3g","res":{"statusCode":200},"responseTime":1.0145840000000135,"msg":"request completed"}
+{"level":30,"time":1797947864232,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3h","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/tasks","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864233,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3h","res":{"statusCode":200},"responseTime":0.9490419999999631,"msg":"request completed"}
+{"level":30,"time":1797947864234,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3i","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/tasks","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864235,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3i","res":{"statusCode":200},"responseTime":0.9319999999999027,"msg":"request completed"}
+{"level":30,"time":1797947864236,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3j","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/tasks","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864238,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3j","res":{"statusCode":200},"responseTime":1.0979999999999563,"msg":"request completed"}
+{"level":30,"time":1797947864239,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3k","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/task-destinations","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864241,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3k","res":{"statusCode":200},"responseTime":2.439457999999945,"msg":"request completed"}
+{"level":30,"time":1797947864243,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3l","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/task-destinations","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864245,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3l","res":{"statusCode":200},"responseTime":1.97849999999994,"msg":"request completed"}
+{"level":30,"time":1797947864246,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3m","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/task-destinations","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864248,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3m","res":{"statusCode":200},"responseTime":1.6927500000000464,"msg":"request completed"}
+{"level":30,"time":1797947864249,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3n","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/task-destinations","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864251,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3n","res":{"statusCode":200},"responseTime":1.7519169999999349,"msg":"request completed"}
+{"level":30,"time":1797947864252,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3o","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/task-destinations","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864254,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3o","res":{"statusCode":200},"responseTime":1.7854160000000547,"msg":"request completed"}
+{"level":30,"time":1797947864255,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3p","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/task-destinations","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864257,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3p","res":{"statusCode":200},"responseTime":1.82650000000001,"msg":"request completed"}
+{"level":30,"time":1797947864259,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3q","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/task-destinations","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864260,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3q","res":{"statusCode":200},"responseTime":1.7633749999999964,"msg":"request completed"}
+{"level":30,"time":1797947864262,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3r","req":{"method":"GET","url":"/api/v1/volunteers?editionId=f0184b94-f953-4b92-9d9e-85c767cb54c1","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864264,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3r","res":{"statusCode":200},"responseTime":2.2013339999999744,"msg":"request completed"}
+{"level":30,"time":1797947864265,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3s","req":{"method":"GET","url":"/api/v1/volunteers?editionId=f0184b94-f953-4b92-9d9e-85c767cb54c1","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864267,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3s","res":{"statusCode":200},"responseTime":1.9677910000000338,"msg":"request completed"}
+{"level":30,"time":1797947864269,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3t","req":{"method":"GET","url":"/api/v1/volunteers?editionId=f0184b94-f953-4b92-9d9e-85c767cb54c1","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864271,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3t","res":{"statusCode":200},"responseTime":1.7372080000000096,"msg":"request completed"}
+{"level":30,"time":1797947864271,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3u","req":{"method":"GET","url":"/api/v1/volunteers?editionId=f0184b94-f953-4b92-9d9e-85c767cb54c1","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864273,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3u","res":{"statusCode":200},"responseTime":1.7796670000000177,"msg":"request completed"}
+{"level":30,"time":1797947864274,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3v","req":{"method":"GET","url":"/api/v1/volunteers?editionId=f0184b94-f953-4b92-9d9e-85c767cb54c1","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864276,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3v","res":{"statusCode":200},"responseTime":1.598374999999919,"msg":"request completed"}
+{"level":30,"time":1797947864277,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3w","req":{"method":"GET","url":"/api/v1/volunteers?editionId=f0184b94-f953-4b92-9d9e-85c767cb54c1","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864278,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3w","res":{"statusCode":200},"responseTime":1.62399999999991,"msg":"request completed"}
+{"level":30,"time":1797947864280,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3x","req":{"method":"GET","url":"/api/v1/volunteers?editionId=f0184b94-f953-4b92-9d9e-85c767cb54c1","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864282,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3x","res":{"statusCode":200},"responseTime":1.7083750000000464,"msg":"request completed"}
+{"level":30,"time":1797947864283,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3y","req":{"method":"GET","url":"/api/v1/volunteers/eeb10b37-0042-4916-ab42-0b7ec672bf5e","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864285,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3y","res":{"statusCode":200},"responseTime":2.0511249999999563,"msg":"request completed"}
+{"level":30,"time":1797947864286,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3z","req":{"method":"GET","url":"/api/v1/volunteers/eeb10b37-0042-4916-ab42-0b7ec672bf5e","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864287,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3z","res":{"statusCode":200},"responseTime":0.8382080000000087,"msg":"request completed"}
+{"level":30,"time":1797947864289,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-40","req":{"method":"GET","url":"/api/v1/volunteers/eeb10b37-0042-4916-ab42-0b7ec672bf5e","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864290,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-40","res":{"statusCode":200},"responseTime":0.7873749999999973,"msg":"request completed"}
+{"level":30,"time":1797947864291,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-41","req":{"method":"GET","url":"/api/v1/volunteers/eeb10b37-0042-4916-ab42-0b7ec672bf5e","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864292,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-41","res":{"statusCode":200},"responseTime":0.7771660000000793,"msg":"request completed"}
+{"level":30,"time":1797947864293,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-42","req":{"method":"GET","url":"/api/v1/volunteers/eeb10b37-0042-4916-ab42-0b7ec672bf5e","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864294,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-42","res":{"statusCode":200},"responseTime":0.7582909999999856,"msg":"request completed"}
+{"level":30,"time":1797947864295,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-43","req":{"method":"GET","url":"/api/v1/volunteers/eeb10b37-0042-4916-ab42-0b7ec672bf5e","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864296,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-43","res":{"statusCode":200},"responseTime":0.7932919999999513,"msg":"request completed"}
+{"level":30,"time":1797947864297,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-44","req":{"method":"GET","url":"/api/v1/volunteers/eeb10b37-0042-4916-ab42-0b7ec672bf5e","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864298,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-44","res":{"statusCode":200},"responseTime":0.7635830000000396,"msg":"request completed"}
+{"level":30,"time":1797947864299,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-45","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/organization","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864303,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-45","res":{"statusCode":200},"responseTime":3.2794580000000906,"msg":"request completed"}
+{"level":30,"time":1797947864304,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-46","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/organization","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864306,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-46","res":{"statusCode":200},"responseTime":1.5564999999999145,"msg":"request completed"}
+{"level":30,"time":1797947864307,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-47","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/organization","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864309,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-47","res":{"statusCode":200},"responseTime":1.5231659999999465,"msg":"request completed"}
+{"level":30,"time":1797947864310,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-48","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/organization","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864312,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-48","res":{"statusCode":200},"responseTime":1.474917000000005,"msg":"request completed"}
+{"level":30,"time":1797947864313,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-49","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/organization","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864314,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-49","res":{"statusCode":200},"responseTime":1.4334170000000768,"msg":"request completed"}
+{"level":30,"time":1797947864316,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4a","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/organization","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864318,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4a","res":{"statusCode":200},"responseTime":2.147958000000017,"msg":"request completed"}
+{"level":30,"time":1797947864319,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4b","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/organization","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864321,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4b","res":{"statusCode":200},"responseTime":1.4766669999999067,"msg":"request completed"}
+{"level":30,"time":1797947864322,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4c","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/distribution","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864325,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4c","res":{"statusCode":200},"responseTime":2.312583000000018,"msg":"request completed"}
+{"level":30,"time":1797947864325,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4d","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/distribution","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864326,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4d","res":{"statusCode":200},"responseTime":1.3014590000000226,"msg":"request completed"}
+{"level":30,"time":1797947864327,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4e","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/distribution","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864329,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4e","res":{"statusCode":200},"responseTime":1.268459000000007,"msg":"request completed"}
+{"level":30,"time":1797947864330,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4f","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/distribution","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864331,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4f","res":{"statusCode":200},"responseTime":1.2478750000000218,"msg":"request completed"}
+{"level":30,"time":1797947864333,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4g","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/distribution","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864334,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4g","res":{"statusCode":200},"responseTime":1.2382499999999936,"msg":"request completed"}
+{"level":30,"time":1797947864335,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4h","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/distribution","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864337,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4h","res":{"statusCode":200},"responseTime":1.362333000000035,"msg":"request completed"}
+{"level":30,"time":1797947864338,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4i","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/distribution","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864339,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4i","res":{"statusCode":200},"responseTime":1.3525410000000875,"msg":"request completed"}
+{"level":30,"time":1797947864341,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4j","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/access","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864344,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4j","res":{"statusCode":200},"responseTime":3.3293750000000273,"msg":"request completed"}
+{"level":30,"time":1797947864346,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4k","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/access","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864348,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4k","res":{"statusCode":200},"responseTime":1.9611249999999245,"msg":"request completed"}
+{"level":30,"time":1797947864349,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4l","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/access","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864351,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4l","res":{"statusCode":200},"responseTime":1.8432500000000118,"msg":"request completed"}
+{"level":30,"time":1797947864352,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4m","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/access","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864354,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4m","res":{"statusCode":200},"responseTime":1.774499999999989,"msg":"request completed"}
+{"level":30,"time":1797947864355,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4n","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/access","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864357,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4n","res":{"statusCode":200},"responseTime":1.8198340000000144,"msg":"request completed"}
+{"level":30,"time":1797947864359,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4o","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/access","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864360,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4o","res":{"statusCode":200},"responseTime":1.758083000000056,"msg":"request completed"}
+{"level":30,"time":1797947864362,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4p","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/access","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864363,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4p","res":{"statusCode":200},"responseTime":1.7263750000000755,"msg":"request completed"}
+{"level":30,"time":1797947864365,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4q","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/summary?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864371,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4q","res":{"statusCode":200},"responseTime":5.896250000000009,"msg":"request completed"}
+{"level":30,"time":1797947864372,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4r","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/summary?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864374,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4r","res":{"statusCode":200},"responseTime":1.2969580000000178,"msg":"request completed"}
+{"level":30,"time":1797947864375,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4s","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/summary?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864376,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4s","res":{"statusCode":200},"responseTime":0.9632910000000265,"msg":"request completed"}
+{"level":30,"time":1797947864377,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4t","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/summary?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864378,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4t","res":{"statusCode":200},"responseTime":0.8406249999999318,"msg":"request completed"}
+{"level":30,"time":1797947864379,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4u","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/summary?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864380,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4u","res":{"statusCode":200},"responseTime":0.9098330000000487,"msg":"request completed"}
+{"level":30,"time":1797947864382,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4v","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/summary?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864383,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4v","res":{"statusCode":200},"responseTime":0.9087080000000469,"msg":"request completed"}
+{"level":30,"time":1797947864385,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4w","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/summary?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864386,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4w","res":{"statusCode":200},"responseTime":1.044958999999949,"msg":"request completed"}
+{"level":30,"time":1797947864387,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4x","req":{"method":"PUT","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/calls/1bd68a2f-9b40-4834-9fa5-d53add6c8eb4","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864394,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4x","res":{"statusCode":204},"responseTime":6.56291699999997,"msg":"request completed"}
+{"level":30,"time":1797947864396,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4y","req":{"method":"PUT","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/calls/1bd68a2f-9b40-4834-9fa5-d53add6c8eb4","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864404,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4y","res":{"statusCode":204},"responseTime":8.222750000000019,"msg":"request completed"}
+{"level":30,"time":1797947864405,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4z","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864405,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-50","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54602},"msg":"incoming request"}
+{"level":30,"time":1797947864405,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-51","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54603},"msg":"incoming request"}
+{"level":30,"time":1797947864406,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-52","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54604},"msg":"incoming request"}
+{"level":30,"time":1797947864406,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-53","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54605},"msg":"incoming request"}
+{"level":30,"time":1797947864406,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-54","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54606},"msg":"incoming request"}
+{"level":30,"time":1797947864406,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4z","res":{"statusCode":200},"responseTime":1.1340420000000222,"msg":"request completed"}
+{"level":30,"time":1797947864406,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-55","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54607},"msg":"incoming request"}
+{"level":30,"time":1797947864407,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-50","res":{"statusCode":200},"responseTime":1.3579590000000508,"msg":"request completed"}
+{"level":30,"time":1797947864407,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-56","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54608},"msg":"incoming request"}
+{"level":30,"time":1797947864407,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-51","res":{"statusCode":200},"responseTime":1.495541000000003,"msg":"request completed"}
+{"level":30,"time":1797947864407,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-52","res":{"statusCode":200},"responseTime":1.5090000000000146,"msg":"request completed"}
+{"level":30,"time":1797947864407,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-57","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54609},"msg":"incoming request"}
+{"level":30,"time":1797947864407,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-53","res":{"statusCode":200},"responseTime":1.6293339999999716,"msg":"request completed"}
+{"level":30,"time":1797947864408,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-58","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54610},"msg":"incoming request"}
+{"level":30,"time":1797947864408,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-54","res":{"statusCode":200},"responseTime":1.8631669999999758,"msg":"request completed"}
+{"level":30,"time":1797947864408,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-59","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54611},"msg":"incoming request"}
+{"level":30,"time":1797947864408,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-55","res":{"statusCode":200},"responseTime":1.8550420000000258,"msg":"request completed"}
+{"level":30,"time":1797947864408,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-56","res":{"statusCode":200},"responseTime":1.5700410000000602,"msg":"request completed"}
+{"level":30,"time":1797947864408,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5a","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54612},"msg":"incoming request"}
+{"level":30,"time":1797947864409,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-57","res":{"statusCode":200},"responseTime":1.4689999999999372,"msg":"request completed"}
+{"level":30,"time":1797947864409,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-58","res":{"statusCode":200},"responseTime":1.2727499999999736,"msg":"request completed"}
+{"level":30,"time":1797947864409,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-59","res":{"statusCode":200},"responseTime":1.0399170000000595,"msg":"request completed"}
+{"level":30,"time":1797947864409,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5a","res":{"statusCode":200},"responseTime":0.9475410000000011,"msg":"request completed"}
+{"level":30,"time":1797947864411,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5b","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864411,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5b","res":{"statusCode":200},"responseTime":0.5481250000000273,"msg":"request completed"}
+{"level":30,"time":1797947864413,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5c","req":{"method":"GET","url":"/api/v1/notifications","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864413,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5c","res":{"statusCode":200},"responseTime":0.4621670000000222,"msg":"request completed"}
+{"level":30,"time":1797947864415,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5d","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/registry?limit=25&sort=name_asc","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864417,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5d","res":{"statusCode":200},"responseTime":2.319749999999999,"msg":"request completed"}
+{"level":30,"time":1797947864418,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5e","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/registry?limit=25&sort=name_asc","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864421,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5e","res":{"statusCode":200},"responseTime":2.2582499999999754,"msg":"request completed"}
+{"level":30,"time":1797947864422,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5f","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864423,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5f","res":{"statusCode":200},"responseTime":0.7352090000000544,"msg":"request completed"}
+{"level":30,"time":1797947864424,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5g","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864425,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5g","res":{"statusCode":200},"responseTime":0.5181249999999409,"msg":"request completed"}
+{"level":30,"time":1797947864426,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5h","req":{"method":"GET","url":"/api/v1/notifications","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864426,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5h","res":{"statusCode":200},"responseTime":0.5196670000000267,"msg":"request completed"}
+{"level":30,"time":1797947864428,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5i","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864429,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5i","res":{"statusCode":200},"responseTime":1.1451250000000073,"msg":"request completed"}
+{"level":30,"time":1797947864430,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5j","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/presentation-assignments","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864431,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5j","res":{"statusCode":200},"responseTime":0.5783750000000509,"msg":"request completed"}
+{"level":30,"time":1797947864432,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5k","req":{"method":"GET","url":"/api/v1/notifications","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864433,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5k","res":{"statusCode":200},"responseTime":0.3727079999999887,"msg":"request completed"}
+{"level":30,"time":1797947864434,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5l","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/calls?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864436,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5l","res":{"statusCode":200},"responseTime":2.0092910000000757,"msg":"request completed"}
+{"level":30,"time":1797947864437,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5m","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/staff?date=2027-01-24","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54596},"msg":"incoming request"}
+{"level":30,"time":1797947864439,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5m","res":{"statusCode":200},"responseTime":2.082667000000015,"msg":"request completed"}
+{"level":30,"time":1797947864441,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5n","req":{"method":"GET","url":"/api/v1/notifications","host":"127.0.0.1:3011","remoteAddress":"127.0.0.1","remotePort":54595},"msg":"incoming request"}
+{"level":30,"time":1797947864441,"pid":10567,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5n","res":{"statusCode":200},"responseTime":0.4565420000000131,"msg":"request completed"}
+{
+  "ambiente": "local-descartavel",
+  "banco": "127.0.0.1:55432/colonia_audit",
+  "carga": {
+    "children": 180,
+    "volunteers": 90,
+    "classrooms": 9,
+    "days": 6,
+    "editionsVisible": 2
+  },
+  "saude": {
+    "modulo": "saude",
+    "metodo": "GET",
+    "caminho": "/health",
+    "status": 200,
+    "totalMs": 13.2,
+    "consultas": 0,
+    "bancoMs": 0,
+    "servidorMs": 13.2,
+    "bytes": 15
+  },
+  "loginMs": 86,
+  "sessao": {
+    "modulo": "sessao",
+    "metodo": "GET",
+    "caminho": "/auth/me",
+    "status": 200,
+    "totalMs": 20.8,
+    "consultas": 4,
+    "bancoMs": 20.1,
+    "servidorMs": 0.6,
+    "bytes": 10927
+  },
+  "medicoes": {
+    "sessao /auth/me": {
+      "modulo": "sessao",
+      "caminho": "/auth/me",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 2.4,
+      "minMs": 2.1,
+      "maxMs": 2.5,
+      "consultas": 4,
+      "bancoMedianaMs": 0.7,
+      "bytes": 10927
+    },
+    "notificacoes /notifications": {
+      "modulo": "notificacoes",
+      "caminho": "/notifications",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 1.9,
+      "minMs": 1.8,
+      "maxMs": 2,
+      "consultas": 2,
+      "bancoMedianaMs": 0.3,
+      "bytes": 4732
+    },
+    "edicoes /editions": {
+      "modulo": "edicoes",
+      "caminho": "/editions",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 2.2,
+      "minMs": 2.1,
+      "maxMs": 2.3,
+      "consultas": 3,
+      "bancoMedianaMs": 0.6,
+      "bytes": 617
+    },
+    "painel /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24": {
+      "modulo": "painel",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 2.8,
+      "minMs": 2.7,
+      "maxMs": 3.1,
+      "consultas": 8,
+      "bancoMedianaMs": 1.2,
+      "bytes": 1668
+    },
+    "painel /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/presentation-assignments": {
+      "modulo": "painel",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/presentation-assignments",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 2.2,
+      "minMs": 2.1,
+      "maxMs": 2.3,
+      "consultas": 5,
+      "bancoMedianaMs": 0.7,
+      "bytes": 18
+    },
+    "criancas /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/registry?limit=25&sort=name_asc": {
+      "modulo": "criancas",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/registry?limit=25&sort=name_asc",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 3.6,
+      "minMs": 3,
+      "maxMs": 5.2,
+      "consultas": 5,
+      "bancoMedianaMs": 2,
+      "bytes": 10853
+    },
+    "criancas /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms": {
+      "modulo": "criancas",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 2.3,
+      "minMs": 2.2,
+      "maxMs": 2.3,
+      "consultas": 5,
+      "bancoMedianaMs": 0.7,
+      "bytes": 1550
+    },
+    "criancas /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/4ce3c207-54d2-4a51-bd61-6a4a9e1b4ecf": {
+      "modulo": "criancas",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/4ce3c207-54d2-4a51-bd61-6a4a9e1b4ecf",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 3.4,
+      "minMs": 3,
+      "maxMs": 14.3,
+      "consultas": 16,
+      "bancoMedianaMs": 2.9,
+      "bytes": 584
+    },
+    "turmas /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms": {
+      "modulo": "turmas",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 2.3,
+      "minMs": 2.2,
+      "maxMs": 2.3,
+      "consultas": 5,
+      "bancoMedianaMs": 0.8,
+      "bytes": 1550
+    },
+    "turmas /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/enrollments": {
+      "modulo": "turmas",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/enrollments",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 2.5,
+      "minMs": 2.4,
+      "maxMs": 2.6,
+      "consultas": 6,
+      "bancoMedianaMs": 1,
+      "bytes": 4638
+    },
+    "chamada /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/calls?date=2027-01-24": {
+      "modulo": "chamada",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/calls?date=2027-01-24",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 3.8,
+      "minMs": 3.7,
+      "maxMs": 5.1,
+      "consultas": 12,
+      "bancoMedianaMs": 2.7,
+      "bytes": 20799
+    },
+    "chamada /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/staff?date=2027-01-24": {
+      "modulo": "chamada",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/staff?date=2027-01-24",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 3.8,
+      "minMs": 3.4,
+      "maxMs": 4.4,
+      "consultas": 15,
+      "bancoMedianaMs": 3,
+      "bytes": 13590
+    },
+    "cozinha /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/kitchen?date=2027-01-24": {
+      "modulo": "cozinha",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/kitchen?date=2027-01-24",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 5.9,
+      "minMs": 5.3,
+      "maxMs": 6.7,
+      "consultas": 31,
+      "bancoMedianaMs": 9.2,
+      "bytes": 1965
+    },
+    "ocorrencias /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/occurrences": {
+      "modulo": "ocorrencias",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/occurrences",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 2.4,
+      "minMs": 2.3,
+      "maxMs": 3.1,
+      "consultas": 12,
+      "bancoMedianaMs": 1.3,
+      "bytes": 2
+    },
+    "ocorrencias /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children": {
+      "modulo": "ocorrencias",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 3.7,
+      "minMs": 3.2,
+      "maxMs": 4.1,
+      "consultas": 6,
+      "bancoMedianaMs": 1.6,
+      "bytes": 55762
+    },
+    "cronograma /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24": {
+      "modulo": "cronograma",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 2.5,
+      "minMs": 2.4,
+      "maxMs": 2.6,
+      "consultas": 8,
+      "bancoMedianaMs": 1,
+      "bytes": 1668
+    },
+    "tarefas /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/tasks": {
+      "modulo": "tarefas",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/tasks",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 2.5,
+      "minMs": 2.3,
+      "maxMs": 2.6,
+      "consultas": 10,
+      "bancoMedianaMs": 1.4,
+      "bytes": 18084
+    },
+    "tarefas /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/task-destinations": {
+      "modulo": "tarefas",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/task-destinations",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 3.2,
+      "minMs": 3.1,
+      "maxMs": 3.2,
+      "consultas": 16,
+      "bancoMedianaMs": 2.4,
+      "bytes": 14674
+    },
+    "voluntarios /volunteers?editionId=f0184b94-f953-4b92-9d9e-85c767cb54c1": {
+      "modulo": "voluntarios",
+      "caminho": "/volunteers?editionId=f0184b94-f953-4b92-9d9e-85c767cb54c1",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 3.1,
+      "minMs": 2,
+      "maxMs": 3.4,
+      "consultas": 6,
+      "bancoMedianaMs": 1.6,
+      "bytes": 5448
+    },
+    "voluntarios /volunteers/eeb10b37-0042-4916-ab42-0b7ec672bf5e": {
+      "modulo": "voluntarios",
+      "caminho": "/volunteers/eeb10b37-0042-4916-ab42-0b7ec672bf5e",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 2.1,
+      "minMs": 2.1,
+      "maxMs": 2.3,
+      "consultas": 10,
+      "bancoMedianaMs": 1.2,
+      "bytes": 246
+    },
+    "organizacao /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/organization": {
+      "modulo": "organizacao",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/organization",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 2.9,
+      "minMs": 2.8,
+      "maxMs": 3.5,
+      "consultas": 13,
+      "bancoMedianaMs": 2.6,
+      "bytes": 14578
+    },
+    "distribuicao /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/distribution": {
+      "modulo": "distribuicao",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/distribution",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 2.6,
+      "minMs": 1.5,
+      "maxMs": 2.8,
+      "consultas": 10,
+      "bancoMedianaMs": 1.4,
+      "bytes": 29137
+    },
+    "acessos /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/access": {
+      "modulo": "acessos",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/access",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 3.2,
+      "minMs": 3.1,
+      "maxMs": 3.4,
+      "consultas": 13,
+      "bancoMedianaMs": 2.1,
+      "bytes": 45106
+    },
+    "relatorios /editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/summary?date=2027-01-24": {
+      "modulo": "relatorios",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/summary?date=2027-01-24",
+      "n": 6,
+      "status": 200,
+      "medianaMs": 2.4,
+      "minMs": 2.2,
+      "maxMs": 3.2,
+      "consultas": 6,
+      "bancoMedianaMs": 0.8,
+      "bytes": 240
+    }
+  },
+  "gravacaoUma": {
+    "modulo": "chamada",
+    "metodo": "PUT",
+    "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/calls/1bd68a2f-9b40-4834-9fa5-d53add6c8eb4",
+    "status": 204,
+    "totalMs": 8.2,
+    "consultas": 9,
+    "bancoMs": 2.1,
+    "servidorMs": 6,
+    "bytes": 0
+  },
+  "gravacaoTurma": {
+    "modulo": "chamada",
+    "metodo": "PUT",
+    "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/calls/1bd68a2f-9b40-4834-9fa5-d53add6c8eb4",
+    "status": 204,
+    "totalMs": 9.7,
+    "consultas": 47,
+    "bancoMs": 5.7,
+    "servidorMs": 4,
+    "bytes": 0
+  },
+  "concorrenciaAuthMe": {
+    "n": 12,
+    "temposMs": [
+      2.8,
+      3.2,
+      3.5,
+      3.5,
+      3.8,
+      4.2,
+      4.4,
+      4.4,
+      4.7,
+      4.7,
+      4.9,
+      5
+    ],
+    "maxMs": 5,
+    "consultas": [
+      15,
+      20,
+      25,
+      25,
+      30,
+      35,
+      39,
+      39,
+      43,
+      45,
+      46,
+      48
+    ]
+  },
+  "sequenciaCriancas": [
+    {
+      "modulo": "ui-criancas",
+      "metodo": "GET",
+      "caminho": "/auth/me",
+      "status": 200,
+      "totalMs": 1.9,
+      "consultas": 4,
+      "bancoMs": 0.5,
+      "servidorMs": 1.4,
+      "bytes": 10927
+    },
+    {
+      "modulo": "ui-criancas",
+      "metodo": "GET",
+      "caminho": "/notifications",
+      "status": 200,
+      "totalMs": 1.8,
+      "consultas": 2,
+      "bancoMs": 0.3,
+      "servidorMs": 1.6,
+      "bytes": 4732
+    },
+    {
+      "modulo": "ui-criancas",
+      "metodo": "GET",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/registry?limit=25&sort=name_asc",
+      "status": 200,
+      "totalMs": 3.7,
+      "consultas": 5,
+      "bancoMs": 2.1,
+      "servidorMs": 1.6,
+      "bytes": 10853
+    },
+    {
+      "modulo": "ui-criancas",
+      "metodo": "GET",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/registry?limit=25&sort=name_asc",
+      "status": 200,
+      "totalMs": 3.7,
+      "consultas": 5,
+      "bancoMs": 2.1,
+      "servidorMs": 1.6,
+      "bytes": 10853
+    },
+    {
+      "modulo": "ui-criancas",
+      "metodo": "GET",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/classrooms",
+      "status": 200,
+      "totalMs": 2.1,
+      "consultas": 5,
+      "bancoMs": 0.6,
+      "servidorMs": 1.5,
+      "bytes": 1550
+    }
+  ],
+  "sequenciaPainel": [
+    {
+      "modulo": "ui-painel",
+      "metodo": "GET",
+      "caminho": "/auth/me",
+      "status": 200,
+      "totalMs": 1.9,
+      "consultas": 4,
+      "bancoMs": 0.5,
+      "servidorMs": 1.4,
+      "bytes": 10927
+    },
+    {
+      "modulo": "ui-painel",
+      "metodo": "GET",
+      "caminho": "/notifications",
+      "status": 200,
+      "totalMs": 1.9,
+      "consultas": 2,
+      "bancoMs": 0.4,
+      "servidorMs": 1.5,
+      "bytes": 4732
+    },
+    {
+      "modulo": "ui-painel",
+      "metodo": "GET",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/activities?date=2027-01-24",
+      "status": 200,
+      "totalMs": 2.5,
+      "consultas": 8,
+      "bancoMs": 0.9,
+      "servidorMs": 1.6,
+      "bytes": 1668
+    },
+    {
+      "modulo": "ui-painel",
+      "metodo": "GET",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/presentation-assignments",
+      "status": 200,
+      "totalMs": 1.9,
+      "consultas": 5,
+      "bancoMs": 0.5,
+      "servidorMs": 1.4,
+      "bytes": 18
+    }
+  ],
+  "sequenciaTrocaModulo": [
+    {
+      "modulo": "ui-troca",
+      "metodo": "GET",
+      "caminho": "/notifications",
+      "status": 200,
+      "totalMs": 1.7,
+      "consultas": 2,
+      "bancoMs": 0.2,
+      "servidorMs": 1.5,
+      "bytes": 4732
+    },
+    {
+      "modulo": "ui-troca",
+      "metodo": "GET",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/calls?date=2027-01-24",
+      "status": 200,
+      "totalMs": 3.4,
+      "consultas": 12,
+      "bancoMs": 2.1,
+      "servidorMs": 1.2,
+      "bytes": 20799
+    },
+    {
+      "modulo": "ui-troca",
+      "metodo": "GET",
+      "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/staff?date=2027-01-24",
+      "status": 200,
+      "totalMs": 3.5,
+      "consultas": 15,
+      "bancoMs": 2.4,
+      "servidorMs": 1.1,
+      "bytes": 13590
+    },
+    {
+      "modulo": "ui-troca",
+      "metodo": "GET",
+      "caminho": "/notifications",
+      "status": 200,
+      "totalMs": 1.8,
+      "consultas": 2,
+      "bancoMs": 0.3,
+      "servidorMs": 1.5,
+      "bytes": 4732
+    }
+  ],
+  "memoriaAntes": {
+    "rssMb": 349.3,
+    "heapMb": 81.1,
+    "cpuUserMs": 1019,
+    "cpuSystemMs": 88
+  },
+  "memoriaDepois": {
+    "rssMb": 349.7,
+    "heapMb": 85,
+    "cpuUserMs": 1025,
+    "cpuSystemMs": 89
+  }
+}

@@ -1,12 +1,28 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
-import { classroomInputSchema, rotuloFaixaIdade, teamInputSchema } from "@colonia/shared";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import {
+  classroomInputSchema,
+  rotuloFaixaIdade,
+  teamInputSchema,
+} from "@colonia/shared";
 import { Alerta } from "@/components/ui/Alerta";
 import { Campo } from "@/components/ui/Campo";
 import { Entrada } from "@/components/ui/Entrada";
 import { Button } from "@/components/ui/button";
 import { mensagemDeErro } from "@/lib/erros";
 import { cn } from "@/lib/utils";
-import type { CorpoTurma, EquipeOrganizacao, TurmaOrganizacao } from "../organizacao.types";
+import type {
+  CorpoTurma,
+  EquipeOrganizacao,
+  TurmaOrganizacao,
+} from "../organizacao.types";
 
 function usarDialogo(aoFechar: () => void, enviando: boolean) {
   const dialogo = useRef<HTMLDivElement>(null);
@@ -31,7 +47,11 @@ function usarDialogo(aoFechar: () => void, enviando: boolean) {
   return dialogo;
 }
 
-function aoTeclar(evento: KeyboardEvent<HTMLDivElement>, enviando: boolean, aoFechar: () => void) {
+function aoTeclar(
+  evento: KeyboardEvent<HTMLDivElement>,
+  enviando: boolean,
+  aoFechar: () => void,
+) {
   if (evento.key === "Escape") {
     if (document.querySelector("[role='listbox']")) return;
     evento.preventDefault();
@@ -40,8 +60,11 @@ function aoTeclar(evento: KeyboardEvent<HTMLDivElement>, enviando: boolean, aoFe
   }
   if (evento.key !== "Tab") return;
   const dialogo = evento.currentTarget;
-  const focaveis = [...dialogo.querySelectorAll<HTMLElement>("button, input, textarea, select, [href], [tabindex]:not([tabindex='-1'])")]
-    .filter((item) => !item.hasAttribute("disabled") && item.tabIndex !== -1);
+  const focaveis = [
+    ...dialogo.querySelectorAll<HTMLElement>(
+      "button, input, textarea, select, [href], [tabindex]:not([tabindex='-1'])",
+    ),
+  ].filter((item) => !item.hasAttribute("disabled") && item.tabIndex !== -1);
   if (!focaveis.length) return;
   const primeiro = focaveis[0]!;
   const ultimo = focaveis[focaveis.length - 1]!;
@@ -54,7 +77,16 @@ function aoTeclar(evento: KeyboardEvent<HTMLDivElement>, enviando: boolean, aoFe
   }
 }
 
-export function DialogoEdicao({ titulo, descricao, identificacao, aoFechar, enviando, ampla = false, painelAmplo = false, children }: {
+export function DialogoEdicao({
+  titulo,
+  descricao,
+  identificacao,
+  aoFechar,
+  enviando,
+  ampla = false,
+  painelAmplo = false,
+  children,
+}: {
   titulo: string;
   descricao: string;
   identificacao: string;
@@ -68,7 +100,15 @@ export function DialogoEdicao({ titulo, descricao, identificacao, aoFechar, envi
   const descricaoId = useId();
   const dialogo = usarDialogo(aoFechar, enviando);
   return (
-    <div className={cn("fixed inset-0 z-[70] flex items-end justify-center bg-[#162b4666] sm:items-center", painelAmplo ? "p-0 sm:p-3" : "p-3")} onMouseDown={(evento) => { if (evento.target === evento.currentTarget && !enviando) aoFechar(); }}>
+    <div
+      className={cn(
+        "fixed inset-0 z-[70] flex items-end justify-center bg-[#162b4666] sm:items-center",
+        painelAmplo ? "p-0 sm:p-3" : "p-3",
+      )}
+      onMouseDown={(evento) => {
+        if (evento.target === evento.currentTarget && !enviando) aoFechar();
+      }}
+    >
       <div
         ref={dialogo}
         role="dialog"
@@ -79,15 +119,32 @@ export function DialogoEdicao({ titulo, descricao, identificacao, aoFechar, envi
           "flex w-full flex-col overflow-hidden border border-[#d5e6f6] bg-[#f4f8fc] text-foreground shadow-[0_24px_60px_#18324b33]",
           painelAmplo
             ? "h-dvh max-h-dvh rounded-none sm:h-auto sm:max-h-[min(92dvh,52rem)] sm:max-w-4xl sm:rounded-[28px]"
-            : cn("rounded-[28px]", ampla ? "max-h-[min(92dvh,48rem)] max-w-2xl" : "max-h-[min(92dvh,40rem)] max-w-lg"),
+            : cn(
+                "rounded-[28px]",
+                ampla
+                  ? "max-h-[min(92dvh,48rem)] max-w-2xl"
+                  : "max-h-[min(92dvh,40rem)] max-w-lg",
+              ),
         )}
         onMouseDown={(evento) => evento.stopPropagation()}
         onKeyDown={(evento) => aoTeclar(evento, enviando, aoFechar)}
       >
         <header className="relative shrink-0 overflow-hidden border-b border-[#d7e6f5] bg-[linear-gradient(120deg,#eef6fd,#ffffff_72%)] px-5 py-5 sm:px-6">
-          <p className="text-[11px] font-bold tracking-[0.16em] text-brand">{identificacao}</p>
-          <h2 id={tituloId} className="mt-1 text-xl font-bold tracking-[-0.4px] text-[#243b56] sm:text-2xl">{titulo}</h2>
-          <p id={descricaoId} className="mt-1 max-w-xl text-sm leading-relaxed text-[#5d738c]">{descricao}</p>
+          <p className="text-[11px] font-bold tracking-[0.16em] text-brand">
+            {identificacao}
+          </p>
+          <h2
+            id={tituloId}
+            className="mt-1 text-xl font-bold tracking-[-0.4px] text-[#243b56] sm:text-2xl"
+          >
+            {titulo}
+          </h2>
+          <p
+            id={descricaoId}
+            className="mt-1 max-w-xl text-sm leading-relaxed text-[#5d738c]"
+          >
+            {descricao}
+          </p>
         </header>
         {children}
       </div>
@@ -101,15 +158,25 @@ function numero(valor: string) {
   return Number(texto);
 }
 
-export function ModalTurma({ turma, aoFechar, aoSalvar }: {
+export function ModalTurma({
+  turma,
+  aoFechar,
+  aoSalvar,
+}: {
   turma: TurmaOrganizacao | null;
   aoFechar: () => void;
   aoSalvar: (corpo: CorpoTurma) => Promise<void>;
 }) {
   const [nome, setNome] = useState(turma?.name ?? "");
-  const [minima, setMinima] = useState(turma?.minAge == null ? "" : String(turma.minAge));
-  const [maxima, setMaxima] = useState(turma?.maxAge == null ? "" : String(turma.maxAge));
-  const [capacidade, setCapacidade] = useState(turma ? String(turma.capacity) : "20");
+  const [minima, setMinima] = useState(
+    turma?.minAge == null ? "" : String(turma.minAge),
+  );
+  const [maxima, setMaxima] = useState(
+    turma?.maxAge == null ? "" : String(turma.maxAge),
+  );
+  const [capacidade, setCapacidade] = useState(
+    turma ? String(turma.capacity) : "20",
+  );
   const [erros, setErros] = useState<Record<string, string>>({});
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -151,9 +218,12 @@ export function ModalTurma({ turma, aoFechar, aoSalvar }: {
     }
   }
 
-  const faixa = Number.isInteger(numero(minima)) && Number.isInteger(numero(maxima)) && numero(minima) <= numero(maxima)
-    ? rotuloFaixaIdade(numero(minima), numero(maxima))
-    : null;
+  const faixa =
+    Number.isInteger(numero(minima)) &&
+    Number.isInteger(numero(maxima)) &&
+    numero(minima) <= numero(maxima)
+      ? rotuloFaixaIdade(numero(minima), numero(maxima))
+      : null;
 
   return (
     <DialogoEdicao
@@ -163,34 +233,84 @@ export function ModalTurma({ turma, aoFechar, aoSalvar }: {
       aoFechar={aoFechar}
       enviando={enviando}
     >
-      <form className="flex min-h-0 flex-1 flex-col" onSubmit={salvar} noValidate>
+      <form
+        className="flex min-h-0 flex-1 flex-col"
+        onSubmit={salvar}
+        noValidate
+      >
         <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
           <Campo rotulo="Nome da turma" erro={erros.name}>
-            <Entrada value={nome} maxLength={80} required autoComplete="off" onChange={(evento) => setNome(evento.target.value)} />
+            <Entrada
+              value={nome}
+              maxLength={80}
+              required
+              autoComplete="off"
+              onChange={(evento) => setNome(evento.target.value)}
+            />
           </Campo>
           <div className="grid gap-4 sm:grid-cols-2">
             <Campo rotulo="Idade mínima" erro={erros.minAge}>
-              <Entrada inputMode="numeric" value={minima} required autoComplete="off" onChange={(evento) => setMinima(evento.target.value)} />
+              <Entrada
+                inputMode="numeric"
+                value={minima}
+                required
+                autoComplete="off"
+                onChange={(evento) => setMinima(evento.target.value)}
+              />
             </Campo>
             <Campo rotulo="Idade máxima" erro={erros.maxAge}>
-              <Entrada inputMode="numeric" value={maxima} required autoComplete="off" onChange={(evento) => setMaxima(evento.target.value)} />
+              <Entrada
+                inputMode="numeric"
+                value={maxima}
+                required
+                autoComplete="off"
+                onChange={(evento) => setMaxima(evento.target.value)}
+              />
             </Campo>
           </div>
-          <Campo rotulo="Capacidade máxima de crianças" descricao={faixa ? `Faixa etária: ${faixa}.` : "A capacidade não pode ficar abaixo das vagas já ocupadas."} erro={erros.capacity}>
-            <Entrada inputMode="numeric" value={capacidade} required autoComplete="off" onChange={(evento) => setCapacidade(evento.target.value)} />
+          <Campo
+            rotulo="Capacidade máxima de crianças"
+            descricao={
+              faixa
+                ? `Faixa etária: ${faixa}.`
+                : "A capacidade não pode ficar abaixo das vagas já ocupadas."
+            }
+            erro={erros.capacity}
+          >
+            <Entrada
+              inputMode="numeric"
+              value={capacidade}
+              required
+              autoComplete="off"
+              onChange={(evento) => setCapacidade(evento.target.value)}
+            />
           </Campo>
           {erro ? <Alerta>{erro}</Alerta> : null}
         </div>
         <footer className="flex w-full flex-col-reverse gap-2 border-t border-[#e8eef5] bg-white px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
-          <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={aoFechar} disabled={enviando}>Cancelar</Button>
-          <Button type="submit" className="w-full sm:w-auto" loading={enviando}>{edicao ? "Salvar turma" : "Cadastrar turma"}</Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={aoFechar}
+            disabled={enviando}
+          >
+            Cancelar
+          </Button>
+          <Button type="submit" className="w-full" loading={enviando}>
+            {edicao ? "Salvar turma" : "Cadastrar turma"}
+          </Button>
         </footer>
       </form>
     </DialogoEdicao>
   );
 }
 
-export function ModalEquipe({ equipe, aoFechar, aoSalvar }: {
+export function ModalEquipe({
+  equipe,
+  aoFechar,
+  aoSalvar,
+}: {
   equipe: EquipeOrganizacao | null;
   aoFechar: () => void;
   aoSalvar: (nome: string) => Promise<void>;
@@ -208,7 +328,9 @@ export function ModalEquipe({ equipe, aoFechar, aoSalvar }: {
     setErro("");
     const analisado = teamInputSchema.safeParse({ name: nome });
     if (!analisado.success) {
-      setErroCampo(analisado.error.issues[0]?.message ?? "Informe o nome da equipe.");
+      setErroCampo(
+        analisado.error.issues[0]?.message ?? "Informe o nome da equipe.",
+      );
       return;
     }
     setErroCampo("");
@@ -232,23 +354,50 @@ export function ModalEquipe({ equipe, aoFechar, aoSalvar }: {
       aoFechar={aoFechar}
       enviando={enviando}
     >
-      <form className="flex min-h-0 flex-1 flex-col" onSubmit={salvar} noValidate>
+      <form
+        className="flex min-h-0 flex-1 flex-col"
+        onSubmit={salvar}
+        noValidate
+      >
         <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
           <Campo rotulo="Nome da equipe" erro={erroCampo}>
-            <Entrada value={nome} maxLength={80} required autoComplete="off" onChange={(evento) => setNome(evento.target.value)} />
+            <Entrada
+              value={nome}
+              maxLength={80}
+              required
+              autoComplete="off"
+              onChange={(evento) => setNome(evento.target.value)}
+            />
           </Campo>
           {erro ? <Alerta>{erro}</Alerta> : null}
         </div>
         <footer className="flex w-full flex-col-reverse gap-2 border-t border-[#e8eef5] bg-white px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
-          <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={aoFechar} disabled={enviando}>Cancelar</Button>
-          <Button type="submit" className="w-full sm:w-auto" loading={enviando}>{edicao ? "Salvar equipe" : "Cadastrar equipe"}</Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={aoFechar}
+            disabled={enviando}
+          >
+            Cancelar
+          </Button>
+          <Button type="submit" className="w-full" loading={enviando}>
+            {edicao ? "Salvar equipe" : "Cadastrar equipe"}
+          </Button>
         </footer>
       </form>
     </DialogoEdicao>
   );
 }
 
-export function ModalConfirmar({ titulo, descricao, confirmar, perigo, aoFechar, aoConfirmar }: {
+export function ModalConfirmar({
+  titulo,
+  descricao,
+  confirmar,
+  perigo,
+  aoFechar,
+  aoConfirmar,
+}: {
   titulo: string;
   descricao: string;
   confirmar: string;
@@ -276,12 +425,34 @@ export function ModalConfirmar({ titulo, descricao, confirmar, perigo, aoFechar,
   }
 
   return (
-    <DialogoEdicao identificacao="CONFIRMAR" titulo={titulo} descricao={descricao} aoFechar={aoFechar} enviando={enviando}>
+    <DialogoEdicao
+      identificacao="CONFIRMAR"
+      titulo={titulo}
+      descricao={descricao}
+      aoFechar={aoFechar}
+      enviando={enviando}
+    >
       <div className="grid gap-4 px-5 py-4">
         {erro ? <Alerta>{erro}</Alerta> : null}
         <footer className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={aoFechar} disabled={enviando}>Cancelar</Button>
-          <Button type="button" variant={perigo ? "danger" : "default"} className="w-full sm:w-auto" loading={enviando} onClick={executar}>{confirmar}</Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={aoFechar}
+            disabled={enviando}
+          >
+            Cancelar
+          </Button>
+          <Button
+            type="button"
+            variant={perigo ? "danger" : "default"}
+            className="w-full"
+            loading={enviando}
+            onClick={executar}
+          >
+            {confirmar}
+          </Button>
         </footer>
       </div>
     </DialogoEdicao>

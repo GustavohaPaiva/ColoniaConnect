@@ -96,6 +96,11 @@ export function App() {
   const usuarioRef = useRef(usuarioAtual);
   usuarioRef.current = usuarioAtual;
 
+  function carregarNotas() {
+    if (!usuarioRef.current || usuarioRef.current.mustChangePassword) return;
+    requisitar<NotaInterna[]>("/notifications").then(setNotas).catch(() => setNotas([]));
+  }
+
   useEffect(() => {
     obterSessao().then((valor) => {
       setUsuarioAtual(valor);
@@ -258,15 +263,19 @@ export function App() {
           setModulo("home");
         }
       }).catch(() => undefined);
+      carregarNotas();
     };
     document.addEventListener("visibilitychange", atualizar);
     return () => document.removeEventListener("visibilitychange", atualizar);
   }, []);
 
   useEffect(() => {
-    if (!usuarioAtual || usuarioAtual.mustChangePassword) return;
-    requisitar<NotaInterna[]>("/notifications").then(setNotas).catch(() => setNotas([]));
-  }, [usuarioAtual, modulo]);
+    if (!usuarioAtual || usuarioAtual.mustChangePassword) {
+      setNotas([]);
+      return;
+    }
+    carregarNotas();
+  }, [usuarioAtual?.username, usuarioAtual?.mustChangePassword]);
 
   if (carregando) return <AcessoCarregando />;
   if (!usuarioAtual || usuarioAtual.mustChangePassword || modulo === "password") {
@@ -312,7 +321,11 @@ export function App() {
     aoAbrirMenu={() => setMenuAberto(true)}
     aoFecharMenu={() => setMenuAberto(false)}
     aoEscolherModulo={escolherModulo}
-    aoAlternarNotas={() => setExibirNotas(!exibirNotas)}
+    aoAlternarNotas={() => {
+      const abrir = !exibirNotas;
+      setExibirNotas(abrir);
+      if (abrir) carregarNotas();
+    }}
     aoMarcarNota={(id) => { requisitar(`/notifications/${id}/read`, { method: "POST", body: {} }).then(() => setNotas(notas.map((item) => item.id === id ? { ...item, readAt: new Date().toISOString() } : item))); }}
     aoEscolherEdicao={escolherEdicao}
     aoSair={() => { void sair(); }}

@@ -16,6 +16,7 @@ import { registerVolunteerNotes } from "./volunteer-notes-routes.js";
 import { registerPresentations } from "./presentation-routes.js";
 import { registerDiary } from "./diary-routes.js";
 import { registerWork } from "./work-routes.js";
+import { iniciarPedido } from "./pedido.js";
 import { digestToken, hashPassword, newToken, sessionDuration, verifyPassword } from "./security.js";
 
 export type AppOptions = {
@@ -70,6 +71,7 @@ export async function createApp(db: PrismaClient, origin: string, options?: AppO
   const access = createAccess(db, cookieName);
 
   app.addHook("onRequest", async (request, reply) => {
+    iniciarPedido();
     reply.header("Cache-Control", "no-store");
     reply.header("X-Content-Type-Options", "nosniff");
     if (crossSite) {
@@ -158,14 +160,11 @@ export async function createApp(db: PrismaClient, origin: string, options?: AppO
   app.get("/api/v1/auth/me", async (request, reply) => {
     const current = await access.actor(request);
     if (!current) return unauthorized(reply);
-    const conta = db.user?.findUnique
-      ? await db.user.findUnique({ where: { id: current.userId }, select: { generalCoordination: true, active: true } })
-      : null;
     return {
       name: current.name,
       username: current.username,
       mustChangePassword: current.mustChangePassword,
-      generalCoordination: Boolean(conta?.active && conta.generalCoordination) && !current.mustChangePassword,
+      generalCoordination: current.generalCoordination && !current.mustChangePassword,
       editions: current.mustChangePassword ? [] : await edicoesVisiveis(db, current.volunteerId),
     } satisfies Viewer;
   });

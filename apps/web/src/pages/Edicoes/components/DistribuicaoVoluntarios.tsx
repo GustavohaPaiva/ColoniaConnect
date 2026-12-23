@@ -6,7 +6,10 @@ import {
   type DistributionSnapshot,
 } from "@colonia/shared";
 import { Users } from "lucide-react";
-import { IndicadorSecao, SecaoRecolhivel } from "@/components/ui/SecaoRecolhivel";
+import {
+  IndicadorSecao,
+  SecaoRecolhivel,
+} from "@/components/ui/SecaoRecolhivel";
 import { Alerta } from "@/components/ui/Alerta";
 import { Aviso } from "@/components/ui/Aviso";
 import { Carregando } from "@/components/ui/Carregando";
@@ -130,24 +133,8 @@ export function DistribuicaoVoluntarios({
     <SecaoRecolhivel
       idTitulo="distribuicao-voluntarios"
       titulo="Distribuição de voluntários"
-      descricao="Consulte onde cada pessoa atua, quem ainda não foi distribuído e as participações múltiplas. Os ajustes em lote ficam nos cards das turmas e equipes."
+      descricao="Consulte onde cada pessoa atua, quem ainda não foi distribuído e as participações múltiplas."
       icone={<Users className="size-4" aria-hidden />}
-      indicadores={
-        dados ? (
-          <>
-            <IndicadorSecao>
-              {dados.summary.distributed === 1
-                ? "1 distribuído"
-                : `${dados.summary.distributed} distribuídos`}
-            </IndicadorSecao>
-            <IndicadorSecao>
-              {dados.summary.undistributed === 1
-                ? "1 não distribuído"
-                : `${dados.summary.undistributed} não distribuídos`}
-            </IndicadorSecao>
-          </>
-        ) : null
-      }
       aberta={aberta}
       aoAlternar={aoAlternar}
     >
@@ -157,103 +144,107 @@ export function DistribuicaoVoluntarios({
       {!dados && consulta.erro ? <Alerta>{consulta.erro}</Alerta> : null}
       {dados ? (
         <>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Indicador
-          rotulo="Voluntários do cadastro"
-          valor={dados.summary.registered}
-        />
-        <Indicador
-          rotulo="Distribuídos nesta edição"
-          valor={dados.summary.distributed}
-        />
-        <Indicador
-          rotulo="Ainda não distribuídos"
-          valor={dados.summary.undistributed}
-        />
-        <Indicador
-          rotulo="Turmas e equipes sem coordenador"
-          valor={dados.summary.withoutCoordinator}
-        />
-      </div>
-      <div className="mt-4">
-        <PainelFiltros
-          filtros={filtros}
-          ordem={ordem}
-          turmas={dados.classrooms}
-          equipes={dados.teams}
-          aoFiltrar={filtrar}
-          aoOrdenar={setOrdem}
-          aoLimpar={() => {
-            setFiltros(filtrosDistribuicaoIniciais);
-            setOrdem("az");
-          }}
-        />
-      </div>
-      {aviso ? (
-        <div className="mt-4">
-          <Aviso>{aviso}</Aviso>
-        </div>
-      ) : null}
-      {erro ? (
-        <div className="mt-4">
-          <Alerta>{erro}</Alerta>
-        </div>
-      ) : null}
-      <Lista
-        dados={dados}
-        pessoas={pessoas}
-        podeGerir={podeGerir}
-        aoAbrir={setPainel}
-      />
-      {painel?.tipo === "distribuir" ? (
-        <ModalDistribuir
-          dados={dados}
-          selecionadosIniciais={painel.volunteerIds}
-          aoFechar={() => setPainel(null)}
-          aoConfirmar={async (corpo) => {
-            await distribuirVoluntarios(edicaoId, corpo);
-            concluir("Voluntários distribuídos.");
-          }}
-        />
-      ) : null}
-      {painel?.tipo === "funcao" || painel?.tipo === "destino" ? (
-        <ModalAlterarParticipacao
-          dados={dados}
-          participacaoId={painel.participationId}
-          modo={painel.tipo}
-          aoFechar={() => setPainel(null)}
-          aoConfirmar={async (corpo) => {
-            await alterarParticipacao(edicaoId, painel.participationId, corpo);
-            concluir("Participação atualizada.");
-          }}
-        />
-      ) : null}
-      {painel?.tipo === "situacao" ? (
-        <ModalSituacaoParticipacao
-          dados={dados}
-          participacaoId={painel.participationId}
-          ativar={painel.active}
-          aoFechar={() => setPainel(null)}
-          aoConfirmar={async (corpo) => {
-            await alterarSituacaoParticipacao(
-              edicaoId,
-              painel.participationId,
-              corpo,
-            );
-            concluir(
-              corpo.active
-                ? "Participação reativada."
-                : "Participação removida. O histórico permanece.",
-            );
-          }}
-        />
-      ) : null}
-      {pessoaDoPainel ? (
-        <ModalVerParticipacoes
-          pessoa={pessoaDoPainel}
-          aoFechar={() => setPainel(null)}
-        />
-      ) : null}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Indicador
+              rotulo="Voluntários do cadastro"
+              valor={dados.summary.registered}
+            />
+            <Indicador
+              rotulo="Distribuídos nesta edição"
+              valor={dados.summary.distributed}
+            />
+            <Indicador
+              rotulo="Ainda não distribuídos"
+              valor={dados.summary.undistributed}
+            />
+            <Indicador
+              rotulo="Turmas e equipes sem coordenador"
+              valor={dados.summary.withoutCoordinator}
+            />
+          </div>
+          <div className="mt-4">
+            <PainelFiltros
+              filtros={filtros}
+              ordem={ordem}
+              turmas={dados.classrooms}
+              equipes={dados.teams}
+              aoFiltrar={filtrar}
+              aoOrdenar={setOrdem}
+              aoLimpar={() => {
+                setFiltros(filtrosDistribuicaoIniciais);
+                setOrdem("az");
+              }}
+            />
+          </div>
+          {aviso ? (
+            <div className="mt-4">
+              <Aviso>{aviso}</Aviso>
+            </div>
+          ) : null}
+          {erro ? (
+            <div className="mt-4">
+              <Alerta>{erro}</Alerta>
+            </div>
+          ) : null}
+          <Lista
+            dados={dados}
+            pessoas={pessoas}
+            podeGerir={podeGerir}
+            aoAbrir={setPainel}
+          />
+          {painel?.tipo === "distribuir" ? (
+            <ModalDistribuir
+              dados={dados}
+              selecionadosIniciais={painel.volunteerIds}
+              aoFechar={() => setPainel(null)}
+              aoConfirmar={async (corpo) => {
+                await distribuirVoluntarios(edicaoId, corpo);
+                concluir("Voluntários distribuídos.");
+              }}
+            />
+          ) : null}
+          {painel?.tipo === "funcao" || painel?.tipo === "destino" ? (
+            <ModalAlterarParticipacao
+              dados={dados}
+              participacaoId={painel.participationId}
+              modo={painel.tipo}
+              aoFechar={() => setPainel(null)}
+              aoConfirmar={async (corpo) => {
+                await alterarParticipacao(
+                  edicaoId,
+                  painel.participationId,
+                  corpo,
+                );
+                concluir("Participação atualizada.");
+              }}
+            />
+          ) : null}
+          {painel?.tipo === "situacao" ? (
+            <ModalSituacaoParticipacao
+              dados={dados}
+              participacaoId={painel.participationId}
+              ativar={painel.active}
+              aoFechar={() => setPainel(null)}
+              aoConfirmar={async (corpo) => {
+                await alterarSituacaoParticipacao(
+                  edicaoId,
+                  painel.participationId,
+                  corpo,
+                );
+                concluir(
+                  corpo.active
+                    ? "Participação reativada."
+                    : "Participação removida. O histórico permanece.",
+                );
+              }}
+            />
+          ) : null}
+          {pessoaDoPainel ? (
+            <ModalVerParticipacoes
+              pessoa={pessoaDoPainel}
+              aoFechar={() => setPainel(null)}
+            />
+          ) : null}
         </>
       ) : null}
     </SecaoRecolhivel>

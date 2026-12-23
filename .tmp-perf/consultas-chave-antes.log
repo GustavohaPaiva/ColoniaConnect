@@ -1,0 +1,32 @@
+{"level":30,"time":1797947580635,"pid":6795,"hostname":"MacBook-Air-de-Gustavo.local","msg":"Server listening at http://127.0.0.1:3012"}
+{"level":30,"time":1797947580654,"pid":6795,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1","req":{"method":"POST","url":"/api/v1/auth/login","host":"127.0.0.1:3012","remoteAddress":"127.0.0.1","remotePort":54275},"msg":"incoming request"}
+{"level":30,"time":1797947580744,"pid":6795,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-1","res":{"statusCode":204},"responseTime":89.52995800000002,"msg":"request completed"}
+{"level":30,"time":1797947580747,"pid":6795,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3012","remoteAddress":"127.0.0.1","remotePort":54277},"msg":"incoming request"}
+{"level":30,"time":1797947580759,"pid":6795,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-2","res":{"statusCode":200},"responseTime":12.000541999999996,"msg":"request completed"}
+{"level":30,"time":1797947580761,"pid":6795,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3","req":{"method":"GET","url":"/api/v1/auth/me","host":"127.0.0.1:3012","remoteAddress":"127.0.0.1","remotePort":54275},"msg":"incoming request"}
+{"level":30,"time":1797947580764,"pid":6795,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-3","res":{"statusCode":200},"responseTime":2.511415999999997,"msg":"request completed"}
+{"level":30,"time":1797947580765,"pid":6795,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/kitchen?date=2027-01-24","host":"127.0.0.1:3012","remoteAddress":"127.0.0.1","remotePort":54277},"msg":"incoming request"}
+{"level":30,"time":1797947580801,"pid":6795,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-4","res":{"statusCode":200},"responseTime":35.32891699999999,"msg":"request completed"}
+{"level":30,"time":1797947580803,"pid":6795,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5","req":{"method":"GET","url":"/api/v1/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/registry?limit=25&sort=name_asc","host":"127.0.0.1:3012","remoteAddress":"127.0.0.1","remotePort":54275},"msg":"incoming request"}
+{"level":30,"time":1797947580815,"pid":6795,"hostname":"MacBook-Air-de-Gustavo.local","reqId":"req-5","res":{"statusCode":200},"responseTime":12.788291999999956,"msg":"request completed"}
+{
+  "authMe": 14,
+  "kitchen": 34,
+  "registry": 8,
+  "authMeSql": [
+    "SELECT \"colonia\".\"sessions\".\"token_hash\", \"colonia\".\"sessions\".\"user_id\", \"colonia\".\"sessions\".\"expires_at\" FROM \"colonia\".\"sessions\" WHERE (\"colonia\".\"sessions\".\"token_hash\" = $1 ",
+    "SELECT \"colonia\".\"users\".\"id\", \"colonia\".\"users\".\"volunteer_id\", \"colonia\".\"users\".\"username\", \"colonia\".\"users\".\"password_hash\", \"colonia\".\"users\".\"active\", \"colonia\".\"users\".\"mus",
+    "SELECT \"colonia\".\"volunteers\".\"id\", \"colonia\".\"volunteers\".\"full_name\" FROM \"colonia\".\"volunteers\" WHERE \"colonia\".\"volunteers\".\"id\" IN ($1) OFFSET $2",
+    "SELECT \"colonia\".\"users\".\"id\", \"colonia\".\"users\".\"general_coordination\", \"colonia\".\"users\".\"active\" FROM \"colonia\".\"users\" WHERE (\"colonia\".\"users\".\"id\" = $1 AND 1=1) LIMIT $2 OFFS",
+    "SELECT \"colonia\".\"edition_access\".\"edition_id\", \"colonia\".\"edition_access\".\"volunteer_id\", \"colonia\".\"edition_access\".\"kind\"::text, \"colonia\".\"edition_access\".\"active\", \"colonia\".\"",
+    "SELECT \"colonia\".\"editions\".\"id\", \"colonia\".\"editions\".\"year\", \"colonia\".\"editions\".\"name\", \"colonia\".\"editions\".\"start_date\", \"colonia\".\"editions\".\"end_date\", \"colonia\".\"editions\"",
+    "SELECT \"colonia\".\"edition_access\".\"edition_id\", \"colonia\".\"edition_access\".\"volunteer_id\", \"colonia\".\"edition_access\".\"kind\"::text, \"colonia\".\"edition_access\".\"active\", \"colonia\".\"",
+    "SELECT \"colonia\".\"editions\".\"id\", \"colonia\".\"editions\".\"year\", \"colonia\".\"editions\".\"name\", \"colonia\".\"editions\".\"start_date\", \"colonia\".\"editions\".\"end_date\", \"colonia\".\"editions\"",
+    "SELECT \"colonia\".\"participations\".\"id\", \"colonia\".\"participations\".\"classroom_id\", \"colonia\".\"participations\".\"team_id\" FROM \"colonia\".\"participations\" WHERE (\"colonia\".\"participat",
+    "SELECT \"colonia\".\"edition_operating_days\".\"edition_id\", \"colonia\".\"edition_operating_days\".\"date\" FROM \"colonia\".\"edition_operating_days\" WHERE \"colonia\".\"edition_operating_days\".\"",
+    "SELECT \"colonia\".\"edition_access\".\"edition_id\", \"colonia\".\"edition_access\".\"volunteer_id\", \"colonia\".\"edition_access\".\"kind\"::text, \"colonia\".\"edition_access\".\"active\", \"colonia\".\"",
+    "SELECT \"colonia\".\"editions\".\"id\", \"colonia\".\"editions\".\"year\", \"colonia\".\"editions\".\"name\", \"colonia\".\"editions\".\"start_date\", \"colonia\".\"editions\".\"end_date\", \"colonia\".\"editions\"",
+    "SELECT \"colonia\".\"participations\".\"id\", \"colonia\".\"participations\".\"classroom_id\", \"colonia\".\"participations\".\"team_id\" FROM \"colonia\".\"participations\" WHERE (\"colonia\".\"participat",
+    "SELECT \"colonia\".\"edition_operating_days\".\"edition_id\", \"colonia\".\"edition_operating_days\".\"date\" FROM \"colonia\".\"edition_operating_days\" WHERE \"colonia\".\"edition_operating_days\".\""
+  ]
+}

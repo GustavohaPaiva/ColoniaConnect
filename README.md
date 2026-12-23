@@ -1,6 +1,6 @@
 # ColôniaConnect
 
-Base do sistema de gestão da colônia por edição. A interface inicial inclui login, troca de senha temporária e lista de edições ativas. A API já verifica vínculos para consultar turmas e confirmar matrículas. As telas operacionais entram nos próximos módulos.
+Sistema de gestão da colônia por edição. A interface publicada está em `https://gustavohapaiva.github.io/ColoniaConnect/` e a API em `https://coloniaconnect-api.onrender.com`. O estado da publicação, o backup e a recuperação estão em [Publicação](docs/publicacao.md).
 
 ## Rodar localmente
 
@@ -29,7 +29,7 @@ Para criar os primeiros vínculos e a conta de coordenação, siga [Primeiro ace
 - `npm test` executa os testes da matriz. Com `TEST_DATABASE_URL` apontando para um PostgreSQL **descartável e já migrado**, também verifica sessão, isolamento de edição, disputa pela última vaga e as concessões por edição. O teste cria dados sintéticos e deixa os registros nesse banco.
 - `GET /api/v1/health` verifica se o processo responde. A integração com PostgreSQL é exercitada pelo teste de API.
 
-O banco remoto já recebeu as migrações até `20261218180000_edition_close_and_access_authority`. As pendentes são `20261221120000_volunteer_notes_and_history` e `20261221130000_staff_attendance_change_fks`, e elas entram antes da API nova. A ordem, o backup e a recuperação estão em [Publicação](docs/publicacao.md). `npm run db:deploy` aplica as migrações pendentes do `DATABASE_URL` ou de `MIGRATION_DATABASE_URL` que estiverem no ambiente. Não aponte esse comando ao banco oficial sem o backup e a ordem descritos nesse documento.
+O banco remoto já recebeu as 16 migrações até `20261221130000_staff_attendance_change_fks`, inclusive `20261221120000_volunteer_notes_and_history`. A ordem usada, o backup e a recuperação estão em [Publicação](docs/publicacao.md). `npm run db:deploy` aplica as migrações pendentes do `DATABASE_URL` ou de `MIGRATION_DATABASE_URL` que estiverem no ambiente. Não aponte esse comando ao banco oficial sem o backup e a ordem descritos nesse documento.
 
 ## Documentação
 

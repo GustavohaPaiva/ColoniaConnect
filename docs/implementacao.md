@@ -49,14 +49,20 @@ No Postgres local isolado (`127.0.0.1:55432`), em 21/12/2026:
 
 - `npm test` com `TEST_DATABASE_URL` aprovou 56 arquivos e 202 testes, inclusive dias preparatórios, distribuição, permissões e a etapa de ocorrências e voluntários.
 - `npm run build` concluiu a verificação de tipos e o build de produção da interface.
-- A leitura do banco remoto, só com SELECT, mostrou as migrações até `20261218180000_edition_close_and_access_authority`. Pendentes: `20261221120000_volunteer_notes_and_history` e `20261221130000_staff_attendance_change_fks`.
+- A leitura do banco remoto, só com SELECT, mostrou as migrações até `20261218180000_edition_close_and_access_authority`. Pendentes naquele momento: `20261221120000_volunteer_notes_and_history` e `20261221130000_staff_attendance_change_fks`.
+
+Em produção, em 21/12/2026, depois do commit `915aeb9` e das duas migrações no banco oficial:
+
+- A interface em `https://gustavohapaiva.github.io/ColoniaConnect/` e a API em `https://coloniaconnect-api.onrender.com` responderam. `GET /api/v1/health` devolveu `{"status":"ok"}`.
+- A validação autenticada da coordenação, só em leitura, abriu Painel, Controle de Edição, Organização, fichas de voluntário e de criança, Chamada, Cozinha, Ocorrências, Cronograma, Relatórios e os demais módulos da edição 2027. Os seletores de dia mostraram só os seis fins de semana. A contagem oficial permaneceu em 41 voluntários, 53 crianças e 53 matrículas.
+- Em 390×844, Painel, Controle de Edição, Organização, fichas e Chamada couberam na largura da tela.
+- O detalhe do rascunho 2026 abriu, mas a interface o tratou como somente leitura porque essa edição não está no seletor da sessão. A API da mesma edição respondeu 200.
 
 Correções desta validação: a compatibilidade com a matriz antiga só vale para a ausência confirmada de `colonia.edition_permissions`; a cópia da migração não amplia quem já tem seleção; pedido de tarefa entre setores nasce pendente e a execução continua no alcance gravado; delegado não altera conta de coordenação nem cria outra coordenação; matrícula fora da turma responde 403; o relatório de ocorrências recorta as turmas de `occurrences:read`. A tela e as rotas que escolhiam o coordenador da turma foram removidas depois dessa validação.
 
 ## Pendência
 
-- Publicação das migrações `20261221120000_volunteer_notes_and_history` e `20261221130000_staff_attendance_change_fks` antes da API nova, na ordem de [Publicação](publicacao.md). As migrações até o encerramento já estão no banco remoto.
-- O código desta rodada ainda não foi commitado nem enviado.
+- O detalhe de uma edição fora do seletor da sessão, como o rascunho 2026, abre em somente leitura na interface. `DetalheEdicao` lê as permissões só em `usuarioAtual.editions`.
 - Provedor de IA, quando houver decisão de contratação. O endpoint de assistência já existe e hoje informa indisponibilidade.
 - Critério automático entre cor e gravidade. O aviso é um campo próprio, marcado por quem registra.
 - Conflito entre dois setores no mesmo recurso é só sinalizado. Não há precedência inventada.

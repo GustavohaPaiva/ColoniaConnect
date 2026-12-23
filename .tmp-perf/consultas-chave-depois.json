@@ -1,0 +1,60 @@
+{
+  "authMe": {
+    "caminho": "/auth/me",
+    "status": 200,
+    "consultas": [
+      " SELECT s.expires_at, u.id AS user_id, u.volunteer_id, u.username, u.active, u.must_change_password, u.general_coordination, v.full_name FROM colonia.sessions s INNER JOIN colonia.",
+      " SELECT a.edition_id::text AS edition_id, a.kind::text AS kind, a.active, e.id::text AS id, e.status::text AS status, e.name, e.year, e.start_date, e.end_date, e.age_reference_date",
+      "SELECT \"colonia\".\"edition_operating_days\".\"edition_id\", \"colonia\".\"edition_operating_days\".\"date\" FROM \"colonia\".\"edition_operating_days\" WHERE \"colonia\".\"edition_operating_days\".\"",
+      " SELECT p.edition_id::text AS edition_id, p.classroom_id::text AS classroom_id, p.team_id::text AS team_id, c.name AS classroom_name, t.name AS team_name FROM colonia.participation"
+    ]
+  },
+  "kitchen": {
+    "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/kitchen?date=2027-01-24",
+    "status": 200,
+    "consultas": [
+      " SELECT s.expires_at, u.id AS user_id, u.volunteer_id, u.username, u.active, u.must_change_password, u.general_coordination, v.full_name FROM colonia.sessions s INNER JOIN colonia.",
+      " SELECT a.edition_id::text AS edition_id, a.kind::text AS kind, a.active, e.id::text AS id, e.status::text AS status, e.name, e.year, e.start_date, e.end_date, e.age_reference_date",
+      " SELECT p.edition_id::text AS edition_id, p.classroom_id::text AS classroom_id, p.team_id::text AS team_id, c.name AS classroom_name, t.name AS team_name FROM colonia.participation",
+      "SELECT \"colonia\".\"edition_operating_days\".\"edition_id\", \"colonia\".\"edition_operating_days\".\"date\" FROM \"colonia\".\"edition_operating_days\" WHERE \"colonia\".\"edition_operating_days\".\"",
+      "SELECT \"colonia\".\"classrooms\".\"id\", \"colonia\".\"classrooms\".\"edition_id\", \"colonia\".\"classrooms\".\"name\", \"colonia\".\"classrooms\".\"age_group\", \"colonia\".\"classrooms\".\"min_age\", \"colon",
+      "SELECT \"colonia\".\"participations\".\"id\", \"colonia\".\"participations\".\"edition_id\", \"colonia\".\"participations\".\"volunteer_id\", \"colonia\".\"participations\".\"participation_function\"::tex",
+      "SELECT \"colonia\".\"enrollments\".\"id\", \"colonia\".\"enrollments\".\"edition_id\", \"colonia\".\"enrollments\".\"child_id\", \"colonia\".\"enrollments\".\"classroom_id\", \"colonia\".\"enrollments\".\"stat",
+      "SELECT \"colonia\".\"attendance_calls\".\"classroom_id\", \"colonia\".\"attendance_calls\".\"date\", \"colonia\".\"attendance_calls\".\"edition_id\", \"colonia\".\"attendance_calls\".\"closed_at\", \"colon",
+      "SELECT \"colonia\".\"volunteers\".\"id\", \"colonia\".\"volunteers\".\"full_name\", \"colonia\".\"volunteers\".\"phone\" FROM \"colonia\".\"volunteers\" WHERE \"colonia\".\"volunteers\".\"id\" IN ($1,$2,$3,$4",
+      "SELECT \"colonia\".\"classrooms\".\"id\", \"colonia\".\"classrooms\".\"name\", \"colonia\".\"classrooms\".\"edition_id\" FROM \"colonia\".\"classrooms\" WHERE (\"colonia\".\"classrooms\".\"id\" IN ($1,$2,$3,$",
+      "SELECT \"colonia\".\"teams\".\"id\", \"colonia\".\"teams\".\"name\", \"colonia\".\"teams\".\"edition_id\" FROM \"colonia\".\"teams\" WHERE (\"colonia\".\"teams\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,",
+      "SELECT \"colonia\".\"attendance\".\"enrollment_id\", \"colonia\".\"attendance\".\"date\", \"colonia\".\"attendance\".\"status\"::text, \"colonia\".\"attendance\".\"marked_by\", \"colonia\".\"attendance\".\"mar",
+      "SELECT \"colonia\".\"children\".\"id\", \"colonia\".\"children\".\"full_name\" FROM \"colonia\".\"children\" WHERE \"colonia\".\"children\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,",
+      "SELECT \"colonia\".\"call_events\".\"id\", \"colonia\".\"call_events\".\"classroom_id\", \"colonia\".\"call_events\".\"date\", \"colonia\".\"call_events\".\"action\", \"colonia\".\"call_events\".\"justificatio",
+      "SELECT \"colonia\".\"users\".\"id\", \"colonia\".\"users\".\"username\", \"colonia\".\"users\".\"active\", \"colonia\".\"users\".\"must_change_password\", \"colonia\".\"users\".\"volunteer_id\" FROM \"colonia\".\"",
+      "SELECT \"colonia\".\"users\".\"id\", \"colonia\".\"users\".\"volunteer_id\" FROM \"colonia\".\"users\" WHERE \"colonia\".\"users\".\"id\" IN (NULL) OFFSET $1",
+      "SELECT \"colonia\".\"edition_access\".\"edition_id\", \"colonia\".\"edition_access\".\"volunteer_id\" FROM \"colonia\".\"edition_access\" WHERE \"colonia\".\"edition_access\".\"edition_id\" = $1 OFFSET ",
+      "SELECT \"colonia\".\"volunteers\".\"id\", \"colonia\".\"volunteers\".\"full_name\" FROM \"colonia\".\"volunteers\" WHERE \"colonia\".\"volunteers\".\"id\" IN (NULL) OFFSET $1",
+      "SELECT \"colonia\".\"edition_assignments\".\"edition_id\", \"colonia\".\"edition_assignments\".\"volunteer_id\", \"colonia\".\"edition_assignments\".\"role\"::text, \"colonia\".\"edition_assignments\".\"",
+      "SELECT \"colonia\".\"volunteers\".\"id\", \"colonia\".\"volunteers\".\"full_name\", \"colonia\".\"volunteers\".\"phone\" FROM \"colonia\".\"volunteers\" WHERE \"colonia\".\"volunteers\".\"id\" IN (NULL) OFFSE",
+      "SELECT \"colonia\".\"classrooms\".\"id\", \"colonia\".\"classrooms\".\"name\", \"colonia\".\"classrooms\".\"edition_id\" FROM \"colonia\".\"classrooms\" WHERE (\"colonia\".\"classrooms\".\"id\" IN (NULL) AND ",
+      "SELECT \"colonia\".\"teams\".\"id\", \"colonia\".\"teams\".\"name\", \"colonia\".\"teams\".\"edition_id\" FROM \"colonia\".\"teams\" WHERE (\"colonia\".\"teams\".\"id\" IN (NULL) AND \"colonia\".\"teams\".\"editio",
+      "SELECT \"colonia\".\"users\".\"id\", \"colonia\".\"users\".\"username\", \"colonia\".\"users\".\"active\", \"colonia\".\"users\".\"must_change_password\", \"colonia\".\"users\".\"volunteer_id\" FROM \"colonia\".\"",
+      "SELECT \"colonia\".\"staff_attendance\".\"edition_id\", \"colonia\".\"staff_attendance\".\"volunteer_id\", \"colonia\".\"staff_attendance\".\"date\", \"colonia\".\"staff_attendance\".\"status\"::text FROM",
+      "SELECT \"colonia\".\"visitor_days\".\"edition_id\", \"colonia\".\"visitor_days\".\"date\", \"colonia\".\"visitor_days\".\"count\" FROM \"colonia\".\"visitor_days\" WHERE ((\"colonia\".\"visitor_days\".\"edit",
+      "SELECT \"colonia\".\"daily_menus\".\"edition_id\", \"colonia\".\"daily_menus\".\"date\", \"colonia\".\"daily_menus\".\"breakfast\", \"colonia\".\"daily_menus\".\"lunch\", \"colonia\".\"daily_menus\".\"afternoo",
+      "SELECT \"colonia\".\"enrollments\".\"id\", \"colonia\".\"enrollments\".\"edition_id\", \"colonia\".\"enrollments\".\"classroom_id\", \"colonia\".\"enrollments\".\"child_id\" FROM \"colonia\".\"enrollments\" W",
+      "SELECT \"colonia\".\"classrooms\".\"id\", \"colonia\".\"classrooms\".\"name\", \"colonia\".\"classrooms\".\"edition_id\" FROM \"colonia\".\"classrooms\" WHERE (\"colonia\".\"classrooms\".\"id\" IN ($1,$2,$3,$",
+      "SELECT \"colonia\".\"children\".\"id\", \"colonia\".\"children\".\"full_name\" FROM \"colonia\".\"children\" WHERE \"colonia\".\"children\".\"id\" IN ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,",
+      "SELECT \"colonia\".\"child_restrictions\".\"id\", \"colonia\".\"child_restrictions\".\"scope\"::text, \"colonia\".\"child_restrictions\".\"notes\", \"colonia\".\"child_restrictions\".\"original_text\", \"c",
+      "SELECT \"colonia\".\"restriction_terms\".\"id\", \"colonia\".\"restriction_terms\".\"label\" FROM \"colonia\".\"restriction_terms\" WHERE \"colonia\".\"restriction_terms\".\"id\" IN (NULL) OFFSET $1"
+    ]
+  },
+  "crianca": {
+    "caminho": "/editions/f0184b94-f953-4b92-9d9e-85c767cb54c1/children/registry?limit=25&sort=name_asc",
+    "status": 200,
+    "consultas": [
+      " SELECT s.expires_at, u.id AS user_id, u.volunteer_id, u.username, u.active, u.must_change_password, u.general_coordination, v.full_name FROM colonia.sessions s INNER JOIN colonia.",
+      " SELECT a.edition_id::text AS edition_id, a.kind::text AS kind, a.active, e.id::text AS id, e.status::text AS status, e.name, e.year, e.start_date, e.end_date, e.age_reference_date",
+      " SELECT p.edition_id::text AS edition_id, p.classroom_id::text AS classroom_id, p.team_id::text AS team_id, c.name AS classroom_name, t.name AS team_name FROM colonia.participation",
+      "SELECT count(*)::int AS total FROM ( SELECT c.id, c.full_name, c.birth_date, lower(regexp_replace(btrim(c.full_name), '\\s+', ' ', 'g')) AS name_key, e.id AS enrollment_id, e.status",
+      " SELECT id, full_name, birth_date, name_key, enrollment_id, enrollment_status, enrollment_registered_at, classroom_id, classroom_name, first_registered_at, registered_key, has_prio"
+    ]
+  }
+}

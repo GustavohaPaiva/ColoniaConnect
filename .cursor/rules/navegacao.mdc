@@ -1,0 +1,34 @@
+---
+description: Preserve a barra de navegação; só altere itens ao trabalhar numa tela que ainda não está nela
+alwaysApply: true
+---
+
+# Barra de navegação
+
+A barra lateral fica como está hoje. Só altere os itens dela quando a tarefa for uma tela que ainda não aparece na navegação.
+
+## Estado atual
+
+Arquivos: `apps/web/src/lib/navegacao.ts` e `apps/web/src/components/layout/BarraLateral.tsx`.
+
+- Topo: Painel
+- Colônia: Crianças, Turmas, Chamada
+- Gestão: Voluntários, Controle de Edição
+- Rodapé: Sair
+
+Fora da barra, de propósito: Cozinha, Ocorrências, Cronograma, Tarefas, Financeiro, Patrocinadores, Relatórios e o grupo Operação.
+
+## Quando pode alterar
+
+Altere a barra somente se a tarefa pedir uma tela que ainda não está nesses itens. Nesse caso, inclua só o item dessa tela, no grupo adequado.
+
+## Quando deve manter
+
+Se a tela já está na barra, ou se a tarefa não é sobre incluir uma tela ausente, não mexa em itens, grupos, rótulos, ordem, ícones nem na estrutura da barra.
+
+Não recoloque itens comentados em `navegacao.ts` só porque a tela existe no código. Não “complete” a navegação por conta própria.
+
+```ts
+// ruim: ao ajustar a Chamada, recolocar Cozinha ou o grupo Operação
+// bom: Chamada já está em Colônia; a barra permanece igual
+```

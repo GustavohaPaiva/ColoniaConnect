@@ -73,6 +73,7 @@ export function useCriancas(edicao: ViewerEdition) {
   const assinatura = JSON.stringify({ edicao: edicao.id, q: buscaEstavel.trim().replace(/\s+/g, " "), ...filtros });
   const cursor = assinaturaCursor === assinatura ? historico[indice] : undefined;
   const idadeInvalida = filtros.ageMin !== "" && filtros.ageMax !== "" && Number(filtros.ageMin) > Number(filtros.ageMax);
+  const consultaRestrita = Boolean(buscaEstavel.trim() || filtros.status || filtros.ageMin || filtros.ageMax || filtros.ageGroup || filtros.classroomId || filtros.history);
 
   const chaveServidor = coordenacao ? `${assinatura}:${cursor ?? ""}:${idadeInvalida}` : edicao.id;
   const consulta = useRecurso(async () => {
@@ -88,11 +89,23 @@ export function useCriancas(edicao: ViewerEdition) {
     if (!identificadorValido(selecionada)) return Promise.reject(new ErroApi(404, "Criança não encontrada nesta edição."));
     return obterCrianca(edicao.id, selecionada);
   }, [edicao.id, selecionada]);
+  const [totalGeralSalvo, setTotalGeralSalvo] = useState<number | null>(null);
+  const precisaTotalGeral = coordenacao && consultaRestrita && totalGeralSalvo == null;
   const totalGeralConsulta = useRecurso(async () => {
-    if (!coordenacao) return null;
+    if (!precisaTotalGeral) return totalGeralSalvo;
     const pagina = await listarCadastro(edicao.id, filtrosIniciais);
     return pagina.total;
-  }, [edicao.id, coordenacao]);
+  }, [edicao.id, coordenacao, precisaTotalGeral]);
+
+  useEffect(() => {
+    if (consulta.dados?.origem === "cadastro" && !consultaRestrita) {
+      setTotalGeralSalvo(consulta.dados.pagina.total);
+    }
+  }, [consulta.dados, consultaRestrita]);
+
+  useEffect(() => {
+    if (totalGeralConsulta.dados != null) setTotalGeralSalvo(totalGeralConsulta.dados);
+  }, [totalGeralConsulta.dados]);
 
   useEffect(() => {
     setHistorico((atual) => atual.length === 1 && atual[0] === undefined ? atual : [undefined]);
@@ -174,10 +187,10 @@ export function useCriancas(edicao: ViewerEdition) {
     definirFiltro,
     limparFiltros,
     filtrosAtivos: Boolean(busca.trim() || filtros.status || filtros.ageMin || filtros.ageMax || filtros.ageGroup || filtros.classroomId || filtros.history || filtros.sort !== "name_asc"),
-    consultaRestrita: Boolean(buscaEstavel.trim() || filtros.status || filtros.ageMin || filtros.ageMax || filtros.ageGroup || filtros.classroomId || filtros.history),
+    consultaRestrita,
     itens,
     total,
-    totalGeral: consulta.dados?.origem === "turma" ? consulta.dados.linhas.length : totalGeralConsulta.dados,
+    totalGeral: consulta.dados?.origem === "turma" ? consulta.dados.linhas.length : (consultaRestrita ? (totalGeralSalvo ?? totalGeralConsulta.dados) : (consulta.dados?.origem === "cadastro" ? consulta.dados.pagina.total : totalGeralSalvo)),
     carregando: consulta.carregando,
     erro: erroLista,
     temProxima,
@@ -189,7 +202,10 @@ export function useCriancas(edicao: ViewerEdition) {
     aoAnterior,
     recarregar: () => {
       consulta.recarregar();
-      totalGeralConsulta.recarregar();
+      if (consultaRestrita) {
+        setTotalGeralSalvo(null);
+        totalGeralConsulta.recarregar();
+      }
     },
     turmas: turmas.dados ?? [],
     turmasProntas: !turmas.carregando && !turmas.erro,

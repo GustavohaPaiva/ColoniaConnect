@@ -8,7 +8,11 @@ import { useRecurso } from "@/hooks/useRecurso";
 import { encerrarEdicao, preverEncerramento } from "../edicoes.api";
 import { podeConfirmarEncerramento } from "../edicoes.apresentacao";
 
-export function ModalEncerrarEdicao({ edicaoId, aoFechar, aoConcluir }: {
+export function ModalEncerrarEdicao({
+  edicaoId,
+  aoFechar,
+  aoConcluir,
+}: {
   edicaoId: string;
   aoFechar: () => void;
   aoConcluir: () => void;
@@ -58,7 +62,9 @@ export function ModalEncerrarEdicao({ edicaoId, aoFechar, aoConcluir }: {
 
   function aoTeclar(evento: KeyboardEvent<HTMLDivElement>) {
     if (evento.key !== "Tab") return;
-    const focaveis = dialogo.current?.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), [href], [tabindex]:not([tabindex='-1'])");
+    const focaveis = dialogo.current?.querySelectorAll<HTMLElement>(
+      "button:not(:disabled), input:not(:disabled), [href], [tabindex]:not([tabindex='-1'])",
+    );
     if (!focaveis?.length) return;
     const primeiro = focaveis[0];
     const ultimo = focaveis[focaveis.length - 1];
@@ -76,7 +82,9 @@ export function ModalEncerrarEdicao({ edicaoId, aoFechar, aoConcluir }: {
   return (
     <div
       className="fixed inset-0 z-[70] flex items-end justify-center bg-[#162b4666] p-3 sm:items-center"
-      onMouseDown={() => { if (!envio.current) aoFechar(); }}
+      onMouseDown={() => {
+        if (!envio.current) aoFechar();
+      }}
     >
       <div
         ref={dialogo}
@@ -89,30 +97,53 @@ export function ModalEncerrarEdicao({ edicaoId, aoFechar, aoConcluir }: {
         onKeyDown={aoTeclar}
       >
         <div className="flex items-start gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#fdf6f6] text-feedback-error" aria-hidden>
+          <span
+            className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#fdf6f6] text-feedback-error"
+            aria-hidden
+          >
             <LockKeyhole className="size-4" />
           </span>
           <div>
-            <h2 id={tituloId} className="text-lg font-bold tracking-[-0.02em] text-[#243b56]">
+            <h2
+              id={tituloId}
+              className="text-lg font-bold tracking-[-0.02em] text-[#243b56]"
+            >
               Encerrar {dados ? `${dados.name} ${dados.year}` : "esta edição"}?
             </h2>
-            <div id={descricaoId} className="mt-2 grid gap-2 text-sm leading-relaxed text-[#526780]">
-              {previa.carregando && !dados ? <Carregando rotulo="Carregando o resumo…" /> : null}
+            <div
+              id={descricaoId}
+              className="mt-2 grid gap-2 text-sm leading-relaxed text-[#526780]"
+            >
+              {previa.carregando && !dados ? (
+                <Carregando rotulo="Carregando o resumo…" />
+              ) : null}
               {previa.erro ? <Alerta>{previa.erro}</Alerta> : null}
               {dados ? (
                 <>
                   <p>
-                    {dados.name}, ano {dados.year}. Há {dados.activeAccesses} {dados.activeAccesses === 1 ? "pessoa com acesso ativo" : "pessoas com acesso ativo"}, {dados.classrooms} {dados.classrooms === 1 ? "turma" : "turmas"} e {dados.teams} {dados.teams === 1 ? "equipe" : "equipes"}.
+                    {dados.name}, ano {dados.year}. Há {dados.activeAccesses}{" "}
+                    {dados.activeAccesses === 1
+                      ? "pessoa com acesso ativo"
+                      : "pessoas com acesso ativo"}
+                    , {dados.classrooms}{" "}
+                    {dados.classrooms === 1 ? "turma" : "turmas"} e{" "}
+                    {dados.teams} {dados.teams === 1 ? "equipe" : "equipes"}.
                   </p>
                   <p>
-                    O encerramento revoga o acesso de todas as pessoas nesta edição, inclusive o da coordenação geral. Sessões abertas deixam de operar esta edição na hora.
+                    O encerramento revoga o acesso de todas as pessoas nesta
+                    edição, inclusive o da coordenação geral. Sessões abertas
+                    deixam de operar esta edição na hora.
                   </p>
                   <p>
-                    Crianças, chamadas, diários, financeiro e os demais registros permanecem. As contas e o acesso às outras edições não mudam.
+                    Crianças, chamadas, diários, financeiro e os demais
+                    registros permanecem. As contas e o acesso às outras edições
+                    não mudam.
                   </p>
                   {dados.warnings.length ? (
                     <ul className="grid gap-1">
-                      {dados.warnings.map((aviso) => <li key={aviso}>{aviso}</li>)}
+                      {dados.warnings.map((aviso) => (
+                        <li key={aviso}>{aviso}</li>
+                      ))}
                     </ul>
                   ) : null}
                 </>
@@ -120,7 +151,10 @@ export function ModalEncerrarEdicao({ edicaoId, aoFechar, aoConcluir }: {
             </div>
           </div>
         </div>
-        <label htmlFor={confirmacaoId} className="grid gap-2 text-sm font-semibold text-[#344b65]">
+        <label
+          htmlFor={confirmacaoId}
+          className="grid gap-2 text-sm font-semibold text-[#344b65]"
+        >
           Digite ENCERRAR para confirmar
           <input
             ref={campo}
@@ -135,10 +169,23 @@ export function ModalEncerrarEdicao({ edicaoId, aoFechar, aoConcluir }: {
         </label>
         {erro ? <Alerta>{erro}</Alerta> : null}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={aoFechar} disabled={enviando}>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={aoFechar}
+            disabled={enviando}
+          >
             Manter edição
           </Button>
-          <Button type="button" variant="danger" className="w-full sm:w-auto" loading={enviando} disabled={!liberado} onClick={confirmar}>
+          <Button
+            type="button"
+            variant="danger"
+            className="w-full"
+            loading={enviando}
+            disabled={!liberado}
+            onClick={confirmar}
+          >
             Encerrar edição
           </Button>
         </div>

@@ -37,7 +37,7 @@ O banco usado foi o descartável `colonia_permissoes`, em `127.0.0.1:55432`. Naq
 
 ## Publicação
 
-A ordem antiga, que publicava o código antes da migração de permissões, não vale mais. A API atual lê `users.general_coordination`, `edition_access` e `edition_permissions`. Sem essas estruturas, a identificação da sessão falha. O banco remoto já tem as migrações até `20261218180000_edition_close_and_access_authority`. Faltam `20261221120000_volunteer_notes_and_history` e `20261221130000_staff_attendance_change_fks`, e elas precisam entrar antes do processo novo da API. O procedimento, o backup e a recuperação estão em [Publicação](publicacao.md).
+A ordem antiga, que publicava o código antes da migração de permissões, não vale mais. A API atual lê `users.general_coordination`, `edition_access` e `edition_permissions`. Sem essas estruturas, a identificação da sessão falha. O banco remoto já tem as 16 migrações até `20261221130000_staff_attendance_change_fks`, inclusive `20261221120000_volunteer_notes_and_history`. O procedimento, o backup e a recuperação estão em [Publicação](publicacao.md).
 
 A conta de execução é a dona das tabelas no banco remoto atual, o papel `postgres`. `anon` e `authenticated` não têm SELECT em `colonia.users` nem nas tabelas novas. A escrita em `audit_logs.details` já existe.
 

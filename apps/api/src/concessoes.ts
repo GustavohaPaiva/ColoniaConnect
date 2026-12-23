@@ -1,6 +1,8 @@
 import type { PermissionGrant, PermissionId } from "@colonia/shared";
 import { coordinationGrants, isPermissionId, legacyGrants } from "@colonia/shared";
-import type { PrismaClient } from "./generated/client.js";
+import { Prisma, type PrismaClient } from "./generated/client.js";
+import { bancoReal, temConsulta } from "./banco-real.js";
+import { contextoPedido } from "./pedido.js";
 
 type Db = PrismaClient | Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
 
@@ -65,8 +67,52 @@ const includePermissoes = {
   teams: { select: { teamId: true } },
 };
 
+type PermissaoSql = {
+  edition_id: string;
+  permission: string;
+  scope_kind: "OWN" | "CLASSROOMS" | "TEAMS" | "ALL";
+  classroom_ids: string[] | null;
+  team_ids: string[] | null;
+};
+
+function consultaSqlDisponivel(db: PrismaClient) {
+  return bancoReal(db);
+}
+
+function concessoesDasLinhasSql(rows: PermissaoSql[]): PermissionGrant[] {
+  return rows.flatMap((row) => {
+    if (!isPermissionId(row.permission)) return [];
+    return [{
+      permission: row.permission,
+      scope: scopeFromDatabase[row.scope_kind],
+      classroomIds: row.classroom_ids ?? [],
+      teamIds: row.team_ids ?? [],
+    }];
+  });
+}
+
+async function grantsSql(db: PrismaClient, volunteerId: string, editionIds: readonly string[]) {
+  if (!editionIds.length) return [] as PermissaoSql[];
+  return db.$queryRaw<PermissaoSql[]>`
+    SELECT p.edition_id::text AS edition_id,
+      p.permission,
+      p.scope_kind::text AS scope_kind,
+      COALESCE(array_agg(DISTINCT c.classroom_id::text) FILTER (WHERE c.classroom_id IS NOT NULL), ARRAY[]::text[]) AS classroom_ids,
+      COALESCE(array_agg(DISTINCT t.team_id::text) FILTER (WHERE t.team_id IS NOT NULL), ARRAY[]::text[]) AS team_ids
+    FROM colonia.edition_permissions p
+    LEFT JOIN colonia.edition_permission_classrooms c ON c.permission_id = p.id
+    LEFT JOIN colonia.edition_permission_teams t ON t.permission_id = p.id
+    WHERE p.volunteer_id = ${volunteerId}::uuid
+      AND p.edition_id IN (${Prisma.join(editionIds.map((id) => Prisma.sql`${id}::uuid`))})
+    GROUP BY p.id, p.edition_id, p.permission, p.scope_kind
+  `;
+}
+
 /** Permissões gravadas na edição. Falha de consulta interrompe o pedido e não restaura a matriz antiga. */
 export async function grantsExplicitas(db: PrismaClient, editionId: string, volunteerId: string): Promise<PermissionGrant[]> {
+  if (consultaSqlDisponivel(db) && temConsulta(permissionDelegate(db), "findMany")) {
+    return concessoesDasLinhasSql(await grantsSql(db, volunteerId, [editionId]));
+  }
   const delegate = permissionDelegate(db);
   if (!delegate?.findMany) return [];
   const rows = await delegate.findMany({
@@ -74,6 +120,34 @@ export async function grantsExplicitas(db: PrismaClient, editionId: string, volu
     include: includePermissoes,
   });
   return concessoesDasLinhas(rows);
+}
+
+/** Permissões de várias edições numa consulta. Sem tabela, devolve mapa vazio como a leitura unitária. */
+export async function grantsExplicitasEmLote(db: PrismaClient, volunteerId: string, editionIds: readonly string[]) {
+  const mapa = new Map<string, PermissionGrant[]>();
+  for (const editionId of editionIds) mapa.set(editionId, []);
+  if (!editionIds.length) return mapa;
+  if (consultaSqlDisponivel(db) && temConsulta(permissionDelegate(db), "findMany")) {
+    for (const row of await grantsSql(db, volunteerId, editionIds)) {
+      const lista = mapa.get(row.edition_id) ?? [];
+      lista.push(...concessoesDasLinhasSql([row]));
+      mapa.set(row.edition_id, lista);
+    }
+    return mapa;
+  }
+  const delegate = permissionDelegate(db);
+  if (!delegate?.findMany) return mapa;
+  const rows = await delegate.findMany({
+    where: { volunteerId, editionId: { in: [...editionIds] } },
+    include: includePermissoes,
+  }) as Array<PermissionRow & { editionId?: string }>;
+  for (const row of rows) {
+    const editionId = row.editionId ?? editionIds[0]!;
+    const lista = mapa.get(editionId) ?? [];
+    lista.push(...concessoesDasLinhas([row]));
+    mapa.set(editionId, lista);
+  }
+  return mapa;
 }
 
 /** Leitura histórica. Ausência ou falha da consulta não devolve a matriz antiga. */
@@ -97,14 +171,23 @@ export async function temVinculoDeCoordenacao(db: PrismaClient, volunteerId: str
 
 /** Cargo permanente da conta, ou acesso de coordenação ainda ativo em alguma edição. */
 export async function ehCoordenacaoAtiva(db: PrismaClient, volunteerId: string) {
-  if (db.user?.findUnique) {
+  const pedido = contextoPedido();
+  if (pedido?.actor?.volunteerId === volunteerId && pedido.coordenacaoAtiva !== undefined) {
+    return pedido.coordenacaoAtiva;
+  }
+  let ativa = false;
+  if (pedido?.actor?.volunteerId === volunteerId && pedido.actor.generalCoordination) {
+    ativa = true;
+  } else if (db.user?.findUnique) {
     const conta = await db.user.findUnique({
       where: { volunteerId },
       select: { generalCoordination: true, active: true },
     });
-    if (conta?.active && conta.generalCoordination) return true;
+    ativa = Boolean(conta?.active && conta.generalCoordination);
   }
-  return temVinculoDeCoordenacao(db, volunteerId);
+  if (!ativa) ativa = await temVinculoDeCoordenacao(db, volunteerId);
+  if (pedido?.actor?.volunteerId === volunteerId) pedido.coordenacaoAtiva = ativa;
+  return ativa;
 }
 
 export async function salvarConcessoes(
@@ -143,9 +226,11 @@ export async function edicoesComPermissao(db: PrismaClient, volunteerId: string,
     where: { volunteerId },
     select: { editionId: true, active: true, kind: true },
   }) : [];
+  const operacionais = acessos.filter((acesso) => acesso.active && acesso.kind !== "COORDINATION").map((acesso) => acesso.editionId);
+  const grantsPorEdicao = await grantsExplicitasEmLote(db, volunteerId, operacionais);
   for (const acesso of acessos) {
     if (!acesso.active) continue;
-    const grants = acesso.kind === "COORDINATION" ? coordinationGrants() : await grantsExplicitas(db, acesso.editionId, volunteerId);
+    const grants = acesso.kind === "COORDINATION" ? coordinationGrants() : (grantsPorEdicao.get(acesso.editionId) ?? []);
     if (grants.some((grant) => grant.permission === permission)) ids.add(acesso.editionId);
   }
   return [...ids];

@@ -31,6 +31,7 @@ export function useVoluntarios(edicao: ViewerEdition) {
   const [modalAberto, setModalAberto] = useState(false);
   const assinatura = JSON.stringify({ edicao: edicao.id, q: buscaEstavel.trim().replace(/\s+/g, " "), ...filtros });
   const cursor = assinaturaCursor === assinatura ? historico[indice] : undefined;
+  const consultaRestrita = Boolean(buscaEstavel.trim() || filtros.role || filtros.teamId || filtros.status || filtros.history);
 
   const consulta = useRecurso(async () => {
     if (!coordenacao) throw new ErroApi(403, "Acesso indisponível.");
@@ -42,11 +43,21 @@ export function useVoluntarios(edicao: ViewerEdition) {
     if (!identificadorValido(selecionado)) return Promise.reject(new ErroApi(404, "Voluntário não encontrado."));
     return obterVoluntario(selecionado);
   }, [selecionado]);
+  const [totalGeralSalvo, setTotalGeralSalvo] = useState<number | null>(null);
+  const precisaTotalGeral = coordenacao && consultaRestrita && totalGeralSalvo == null;
   const totalGeralConsulta = useRecurso(async () => {
-    if (!coordenacao) return null;
+    if (!precisaTotalGeral) return totalGeralSalvo;
     const pagina = await listarCadastro({ editionId: edicao.id, ...filtrosIniciais });
     return pagina.total;
-  }, [edicao.id, coordenacao]);
+  }, [edicao.id, coordenacao, precisaTotalGeral]);
+
+  useEffect(() => {
+    if (consulta.dados && !consultaRestrita) setTotalGeralSalvo(consulta.dados.total);
+  }, [consulta.dados, consultaRestrita]);
+
+  useEffect(() => {
+    if (totalGeralConsulta.dados != null) setTotalGeralSalvo(totalGeralConsulta.dados);
+  }, [totalGeralConsulta.dados]);
 
   useEffect(() => {
     setHistorico((atual) => atual.length === 1 && atual[0] === undefined ? atual : [undefined]);
@@ -107,10 +118,10 @@ export function useVoluntarios(edicao: ViewerEdition) {
     definirFiltro,
     limparFiltros,
     filtrosAtivos: Boolean(busca.trim() || filtros.role || filtros.teamId || filtros.status || filtros.history || filtros.sort !== "name_asc"),
-    consultaRestrita: Boolean(buscaEstavel.trim() || filtros.role || filtros.teamId || filtros.status || filtros.history),
+    consultaRestrita,
     itens,
     total,
-    totalGeral: totalGeralConsulta.dados,
+    totalGeral: consultaRestrita ? (totalGeralSalvo ?? totalGeralConsulta.dados) : (consulta.dados?.total ?? totalGeralSalvo),
     carregando: consulta.carregando,
     erro: cursor && consulta.erro === "Confira os dados informados." ? "" : consulta.erro,
     temProxima: Boolean(consulta.dados?.nextCursor),
@@ -121,7 +132,10 @@ export function useVoluntarios(edicao: ViewerEdition) {
     aoAnterior: () => setIndice((atual) => Math.max(0, atual - 1)),
     recarregar: () => {
       consulta.recarregar();
-      totalGeralConsulta.recarregar();
+      if (consultaRestrita) {
+        setTotalGeralSalvo(null);
+        totalGeralConsulta.recarregar();
+      }
     },
     equipes: equipes.dados ?? [],
     aviso,

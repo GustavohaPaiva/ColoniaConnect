@@ -5,7 +5,7 @@ import {
 } from "@colonia/shared";
 import type { PrismaClient } from "./generated/client.js";
 import type { createAccess } from "./access.js";
-import { resolverAcesso } from "./acesso-edicao.js";
+import { resolverAcessos } from "./acesso-edicao.js";
 import { HttpError, readInput } from "./http.js";
 import { impedimentosExclusaoVoluntario, mensagemExclusaoVoluntario } from "./volunteer-deletion.js";
 import { listVolunteerRegistry } from "./volunteer-registry.js";
@@ -46,8 +46,9 @@ function historicoDoVoluntario(volunteer: {
 
 async function historicoVisivel(db: PrismaClient, volunteerId: string, historico: Historico[]) {
   const visiveis: Historico[] = [];
+  const acessos = await resolverAcessos(db, volunteerId, historico.map((item) => item.edition.id));
   for (const item of historico) {
-    const entrada = await resolverAcesso(db, volunteerId, item.edition.id);
+    const entrada = acessos.get(item.edition.id) ?? null;
     if (!entrada) continue;
     if (entrada.edition.status === "CLOSED" && !hasGrant(entrada.grants, "edition:read-closed")) continue;
     if (entrada.role !== "COORDINATION" && !hasGrant(entrada.grants, "volunteers:read")) continue;
